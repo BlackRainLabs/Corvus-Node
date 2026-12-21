@@ -4,7 +4,7 @@
 
 You talk to it in the terminal. It stays in its own locked room — a tiny virtual machine — and cannot wander the rest of your computer. You choose whether it may see a folder. The model never gets a free pass around those rules.
 
-[Black Rain Labs](https://www.BlackRainLabs.com) · **Version 0.2.0** · [AGPLv3](LICENSE)
+[Black Rain Labs](https://www.BlackRainLabs.com) · **Version 0.2.1** · [AGPLv3](LICENSE)
 
 This preview uses a **practice model** (a stub) so you can try the real isolation path today. A live model comes later.
 
@@ -60,7 +60,7 @@ corvus vm stop             # end the session; Corvus-Node stays ready
 | `corvus settings unset workspace` | Turn the folder off. The files stay |
 | `corvus settings set tools echo,file_read,file_write,file_list` | Remember which tools the next start may use |
 | `corvus run --once "hello"` | One reply, then done |
-| `corvus update` | Install a newer GitHub release for the CLI and GUI (asks before replacing; stops Corvus-Node first if it is running) |
+| `corvus update` | Install a newer GitHub release for the CLI and GUI (asks before replacing; stops Corvus-Node first if it is running; refreshes the isolated agent files when that release needs it) |
 
 `corvus status` creates the default folder and leaves it off. Allowing a folder does not turn tools on. `echo` sends text back. `file_read`, `file_write`, and `file_list` work only in the folder you allowed — nowhere else. `file_list` shows one directory level. A running session does not pick up new rules; `corvus vm stop` then `corvus vm start`. For one launch, `--workspace /path` and `--tools file_read,file_list` override what `corvus settings` remembered. Add `--yes` to skip the “are you sure?” prompt on stop or update.
 

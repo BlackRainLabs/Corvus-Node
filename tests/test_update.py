@@ -9,6 +9,7 @@ from urllib.error import URLError
 
 import pytest
 
+from corvus_node.node.assets import github_install_tarball_ref
 from corvus_node.node.update import (
     check_version,
     fetch_github_lookup,
@@ -30,6 +31,9 @@ def test_github_install_ref() -> None:
     assert ref.endswith("corvus_node-0.1.5-py3-none-any.whl")
     assert "releases/download/v0.1.5/" in github_install_ref("v0.1.5")
     assert "BlackRainLabs/Corvus-Node" in ref
+    tarball = github_install_tarball_ref("0.2.1")
+    assert tarball.endswith("corvus-node-install.tar.gz")
+    assert "releases/download/v0.2.1/" in tarball
 
 
 def test_fetch_skipped_when_env_set() -> None:

@@ -15,33 +15,33 @@ IMAGE_MIB="${CORVUS_NODE_ROOTFS_MIB:-768}"
 DEB_KEYRING_DEB_URL="https://deb.debian.org/debian/pool/main/d/debian-archive-keyring/debian-archive-keyring_2025.1_all.deb"
 DEB_KEYRING_DEB_SHA256="9ea7778e443144ca490668737a8ab22dd3e748bb99e805e22ec055abeb3c7fac"
 
-KERNEL_BASE="https://s3.amazonaws.com/spec.ccfc.min/firecracker-ci/v1.13"
-FC_VERSION="v1.16.1"
+KERNEL_BASE="https://s3.amazonaws.com/spec.ccfc.min/firecracker-ci/20261216-389b9d58e0cc-0"
+FC_VERSION="v1.19.0"
 FC_OUT="${CORVUS_NODE_FIRECRACKER:-$CACHE/firecracker}"
 JAILER_OUT="${CORVUS_NODE_JAILER:-$CACHE/jailer}"
 
 case "$ARCH" in
   x86_64)
-    KERNEL_URL="${KERNEL_BASE}/x86_64/vmlinux-6.1.141"
-    KERNEL_SHA256="b36a4a1b10f33b9cfdcde3d1a787d9c090556a3edb211cd06d1f3f9a6c7e8724"
+    KERNEL_URL="${KERNEL_BASE}/x86_64/vmlinux-6.18.65"
+    KERNEL_SHA256="7f8ba4d0787cdd4167530c686a041943b999afc1157eaf558240541a679f1030"
     PIP_PLATFORM="manylinux_2_17_x86_64"
     FC_TGZ_URL="https://github.com/firecracker-microvm/firecracker/releases/download/${FC_VERSION}/firecracker-${FC_VERSION}-x86_64.tgz"
-    FC_TGZ_SHA256="382a02a869e4d6d5cb14c40577f9545e8458021ea8b0b2d3fc10ec14d9c242e6"
+    FC_TGZ_SHA256="400ed33374acad0ab938d0462bfcc4b86a972ea0ae36c8caaab2cf9dc9df5d4a"
     FC_BIN_NAME="firecracker-${FC_VERSION}-x86_64"
     JAILER_BIN_NAME="jailer-${FC_VERSION}-x86_64"
-    FC_BIN_SHA256="2fd0171309af7e24cf8dafc8a6f921c1434c49b5f9349bb996b7ed0a4deb8aa7"
-    JAILER_BIN_SHA256="1f3a0c1fe86212d0001819bfe0819071c01208b3ccc9398c3b3bc1b84cf21edd"
+    FC_BIN_SHA256="2f356bb4eeb6b2a2d7985825f68d88025a15d61b3018143c641c692de9da7c7a"
+    JAILER_BIN_SHA256="774afbfb220a3eceadaf33175076ae7cfcfb00ddef9d862091b0f56ab1eb51d6"
     ;;
   aarch64)
-    KERNEL_URL="${KERNEL_BASE}/aarch64/vmlinux-6.1.141"
-    KERNEL_SHA256="69aa3308219ec1a070bc9a8e7f80c3b34056fed8ae05efb44e55f73b31adde44"
+    KERNEL_URL="${KERNEL_BASE}/aarch64/vmlinux-6.18.65"
+    KERNEL_SHA256="201156855399a4e339555d70bbd2811130f6dcd2906fede7bc63feaf4eaea5ed"
     PIP_PLATFORM="manylinux_2_17_aarch64"
     FC_TGZ_URL="https://github.com/firecracker-microvm/firecracker/releases/download/${FC_VERSION}/firecracker-${FC_VERSION}-aarch64.tgz"
-    FC_TGZ_SHA256="8d0e69f6d6f9a1724551f607f18504052c16c1828ee3d4d7b6e6c73380871e0e"
+    FC_TGZ_SHA256="73ff6d342a3a318c8c233325dbcbc422ee40713ea174d53c190bf76cd2f6d19d"
     FC_BIN_NAME="firecracker-${FC_VERSION}-aarch64"
     JAILER_BIN_NAME="jailer-${FC_VERSION}-aarch64"
-    FC_BIN_SHA256="71ca0733576579a75cef268a8fd0ae0629b761b9844559c611f144132ac6038a"
-    JAILER_BIN_SHA256="7db39d34991ccdd8d12aacab384b1dcbe35e79c27823e4e4d33725d4b504edd7"
+    FC_BIN_SHA256="ac5ea76a9751955a0c181c0fb4574426ff948c10d332eca6fc8a2e01539aa574"
+    JAILER_BIN_SHA256="f007d50446d859ca27482328fe67ade42818a4ba18f931de6091cff844cfce50"
     ;;
   *)
     echo "guest/bake.sh: unsupported architecture $ARCH" >&2

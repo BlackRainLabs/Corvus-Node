@@ -473,6 +473,7 @@ def test_update_pips_when_github_newer_on_install(
     )
     pip_refs: list[str] = []
     monkeypatch.setattr("corvus_node.cli._pip_upgrade", lambda ref: pip_refs.append(ref) or 0)
+    monkeypatch.setattr("corvus_node.cli.refresh_isolation_assets", lambda version: 0)
     monkeypatch.setattr("corvus_node.cli._start_systemd_unit", lambda: 0)
     assert main(["update", "--yes"]) == 0
     assert pip_refs
@@ -511,6 +512,7 @@ def test_update_yes_stops_live_node_then_pips(
     )
     pip_refs: list[str] = []
     monkeypatch.setattr("corvus_node.cli._pip_upgrade", lambda ref: pip_refs.append(ref) or 0)
+    monkeypatch.setattr("corvus_node.cli.refresh_isolation_assets", lambda version: 0)
     monkeypatch.setattr("corvus_node.cli._start_systemd_unit", lambda: 0)
     assert main(["update", "--yes"]) == 0
     assert pip_refs
@@ -520,3 +522,26 @@ def test_update_yes_stops_live_node_then_pips(
     assert "installing" in err
     assert "CLI and GUI" in err
     assert "updated" in err
+
+
+def test_update_fail_closed_when_assets_stale(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from corvus_node.node.update import VersionStatus
+
+    monkeypatch.setattr(
+        "corvus_node.cli.check_version",
+        lambda: VersionStatus("0.2.0", "0.2.1", "release", True, "GitHub 0.2.1 is newer"),
+    )
+    monkeypatch.setattr("corvus_node.cli._pip_upgrade", lambda ref: 0)
+    monkeypatch.setattr("corvus_node.cli.refresh_isolation_assets", lambda version: 2)
+    started: list[int] = []
+    monkeypatch.setattr(
+        "corvus_node.cli._start_systemd_unit",
+        lambda: started.append(1) or 0,
+    )
+    assert main(["update", "--yes"]) == 2
+    assert started == []
+    err = capsys.readouterr().err
+    assert "install.sh" in err
+    assert "updated" not in err

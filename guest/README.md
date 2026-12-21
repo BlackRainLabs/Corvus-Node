@@ -2,7 +2,7 @@
 **Status:** Current
 **Organization:** Black Rain Labs
 **Division:** Research & Development Division
-**Last Updated:** 2026-08-31
+**Last Updated:** 2026-12-20
 **Related Documents:** OPERATIONS.md, OVERVIEW.md, CHANGES.md, SECURITY.md
 **Must Update on Change:** CHANGES.md
 
@@ -23,11 +23,11 @@ make guest-assets
 
 Produces (gitignored):
 
-- `.cache/corvus-node/vmlinux` — pinned Firecracker CI kernel (v1.13 / Linux 6.1.141)
+- `.cache/corvus-node/vmlinux` — pinned Firecracker CI kernel (Linux 6.18.65)
 - `.cache/corvus-node/rootfs.ext4` — Debian bookworm, Python 3, vendored `pydantic`, slim `corvus_node`, this entrypoint
 - `.cache/corvus-node/rootfs.ext4.sha256` — checksum of that image (required at launch)
-- `.cache/corvus-node/firecracker` — pinned Firecracker v1.16.1 binary
-- `.cache/corvus-node/jailer` — pinned jailer v1.16.1 binary
+- `.cache/corvus-node/firecracker` — pinned Firecracker v1.19.0 binary
+- `.cache/corvus-node/jailer` — pinned jailer v1.19.0 binary
 
 Needs `curl`, `mkfs.ext4`, and one of `mmdebstrap`, `debootstrap`, or `docker` (rootfs bake is skipped if the ext4 already exists). Not a copy of a hypervisor overlay. `mmdebstrap` unshare cannot write into a `0700` unpack dir (`mktemp -d` under `/tmp`); bake writes a tarball via `/tmp` and extracts as the operator. Ubuntu/Kubuntu apt keys do not sign Debian bookworm; bake pins `debian-archive-keyring` 2025.1 and passes it with `--keyring` / `copy-in`.
 

@@ -14,6 +14,7 @@ import sys
 
 from corvus_node import __version__
 from corvus_node.gateway.adapter import LocalCliAdapter
+from corvus_node.node.assets import refresh_isolation_assets
 from corvus_node.node.chatview import chrome_from_snapshot, run_live_chat
 from corvus_node.node.control import (
     INSTALL_HINT,
@@ -968,6 +969,18 @@ def _update(*, yes: bool) -> int:
                 file=sys.stderr,
             )
         return pip_rc
+    asset_rc = refresh_isolation_assets(status.github)
+    if asset_rc != 0:
+        print(
+            "corvus: unpack the GitHub install bundle and run ./install.sh",
+            file=sys.stderr,
+        )
+        if restart:
+            print(
+                "corvus: Corvus-Node is down until those isolation files match",
+                file=sys.stderr,
+            )
+        return asset_rc
     if restart:
         start_rc = _start_systemd_unit()
         if start_rc != 0:

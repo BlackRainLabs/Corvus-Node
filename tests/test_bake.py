@@ -39,6 +39,28 @@ def test_bake_pins_debian_archive_keyring() -> None:
     assert "debian-archive-keyring" in install
 
 
+def test_bake_pins_firecracker_and_kernel() -> None:
+    text = (ROOT / "guest" / "bake.sh").read_text()
+    checksums = (ROOT / "src" / "corvus_node" / "vm" / "checksums.py").read_text()
+    assert 'FC_VERSION="v1.19.0"' in text
+    assert "vmlinux-6.18.65" in text
+    assert "firecracker-ci/20261216-389b9d58e0cc-0" in text
+    assert "v1.16.1" not in text
+    assert "vmlinux-6.1.141" not in text
+    for digest in (
+        "7f8ba4d0787cdd4167530c686a041943b999afc1157eaf558240541a679f1030",
+        "201156855399a4e339555d70bbd2811130f6dcd2906fede7bc63feaf4eaea5ed",
+        "400ed33374acad0ab938d0462bfcc4b86a972ea0ae36c8caaab2cf9dc9df5d4a",
+        "73ff6d342a3a318c8c233325dbcbc422ee40713ea174d53c190bf76cd2f6d19d",
+        "2f356bb4eeb6b2a2d7985825f68d88025a15d61b3018143c641c692de9da7c7a",
+        "ac5ea76a9751955a0c181c0fb4574426ff948c10d332eca6fc8a2e01539aa574",
+        "774afbfb220a3eceadaf33175076ae7cfcfb00ddef9d862091b0f56ab1eb51d6",
+        "f007d50446d859ca27482328fe67ade42818a4ba18f931de6091cff844cfce50",
+    ):
+        assert digest in text
+        assert digest in checksums
+
+
 def test_bake_copies_payload_without_host_pydantic() -> None:
     text = (ROOT / "guest" / "bake.sh").read_text()
     assert "spec_from_file_location" in text
