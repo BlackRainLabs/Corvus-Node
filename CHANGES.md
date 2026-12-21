@@ -4,6 +4,24 @@
 **Organization:** Black Rain Labs
 **Division:** Research & Development Division
 
+## [2026-12-20] - v0.2.1 security checkup
+
+**Documents Modified:**
+- `pyproject.toml`, `src/corvus_node/__init__.py`, `README.md`
+- `SECURITY.md`, `guest/README.md`, `guest/bake.sh`, `src/corvus_node/vm/checksums.py`
+- `src/corvus_node/cli.py`, `src/corvus_node/node/assets.py`, `src/corvus_node/node/info.py`
+- `tests/test_cli.py`, `tests/test_bake.py`, `tests/test_assets.py`, `tests/test_update.py`
+- `docs/planning/OPERATIONS.md`, `docs/planning/ROADMAP.md`, `docs/architecture/OVERVIEW.md`, `docs/architecture/POLICY.md`, `docs/gui/AVAILABLE.md`, `AGENTS.md`, `CHANGES.md`
+
+**Key Changes:**
+- Version **0.2.1**. Firecracker and jailer pin **v1.19.0**. Guest kernel pin **Linux 6.18.65**. SHA-256 recorded for x86_64 and aarch64.
+- `SECURITY.md` records the CVE checkup: jailer symlink, virtio-pci, snapshot discard, vsock length/credit, and IPv4 checksum metadata, including which findings this no-NIC jailer design already blocks.
+- `corvus update` refreshes operator isolation files when kernel or VMM hashes change, or fail-closes with `./install.sh`. `./install.sh` still rebakes when `assets_current` fails. The live-test Node stays off that path.
+
+**Reviewed By:** Black Rain Labs - R&D
+
+---
+
 ## [2026-12-20] - live smoke talks to the live-test Node
 
 **Documents Modified:**

@@ -42,6 +42,7 @@ HELP_EPILOG = (
     "corvus memory lists notes. corvus memory off turns memory off. "
     "A running session keeps the old rules until vm stop then vm start. "
     "corvus update installs a newer GitHub release (CLI and GUI; "
+    "refreshes isolation files when they change; "
     "stops Corvus-Node first if it is running; asks before replacing)."
 )
 

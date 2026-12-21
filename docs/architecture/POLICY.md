@@ -9,7 +9,7 @@
 
 # Policy — RBAC baked in at the core
 
-v0.2.0. Filter, principal, hop MAC, and default-deny chat live in **Node**. This is not a bolt-on.
+v0.2.1. Filter, principal, hop MAC, and default-deny chat live in **Node**. This is not a bolt-on.
 
 ## Trust model
 
