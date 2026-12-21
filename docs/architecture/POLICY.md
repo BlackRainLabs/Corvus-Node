@@ -2,14 +2,14 @@
 **Status:** Current
 **Organization:** Black Rain Labs
 **Division:** Research & Development Division
-**Last Updated:** 2026-10-16
+**Last Updated:** 2026-12-20
 **Related Documents:** OVERVIEW.md, AGENT-WORKFLOW.md, OPERATIONS.md, CHANGES.md, AVAILABLE.md
 **Must Update on Change:** CHANGES.md
 **AI Instruction:** When revising this document, review Core Principles & Invariants in OVERVIEW.md. Node performs deterministic RBAC only. No LLM inspection on the host. CLI writes rules; it does not skip the filter.
 
 # Policy — RBAC baked in at the core
 
-v0.1.9. Filter, principal, hop MAC, and default-deny chat live in **Node**. This is not a bolt-on.
+v0.2.0. Filter, principal, hop MAC, and default-deny chat live in **Node**. This is not a bolt-on.
 
 ## Trust model
 
@@ -17,7 +17,7 @@ The local CLI is the **firewall console**, at the same layer as the GUI. It writ
 
 The splash (`corvus gui`) is a **local** window. It does not talk to Node and must not write launch rules. GUI and social channels are **untrusted interfaces**. They never write rules unless the principal is bound to role `operator`. The gateway lives on Node, not in the guest. Engine 2 only formats `agent_response`. No supervisor box.
 
-**Default deny. Chat is the implicit allow.** Anything else is an added rule or an elevation.
+**Default deny. Chat is the implicit allow.** For the local operator, memory is on unless turned off. Anything else is an added rule or an elevation. Channel principals cannot use memory.
 
 ## Evaluation order
 
@@ -26,7 +26,7 @@ First match wins. Implicit last rule: deny.
 1. **Wire** — HMAC + seq. Drop and flag on failure. Not an RBAC allow.
 2. **Path** — engine may send this message type (`ALLOWED_OUTBOUND`).
 3. **Launch capability** — tool must be in the VM allowlist. Adding a tool requires a new microVM.
-4. **Workspace** — `file_read` / `file_write` / `file_list` require an allowed workspace. Creating the default directory does not allow it. The path must stay under `/workspace` after normalize (`file_list` may name `/workspace` itself). Else deny and flag `path_escape`. Node then reads, lists, or writes the host allowlist (not a guest disk). Symlinks are not followed.
+4. **Workspace** — `file_read` / `file_write` / `file_list` / `file_search` / `file_mkdir` / `file_delete` require an allowed workspace. Creating the default directory does not allow it. The path must stay under `/workspace` after normalize (`file_list` and `file_search` may name `/workspace` itself). Else deny and flag `path_escape`. Node then reads, lists, searches, creates, deletes, or writes the host allowlist (not a guest disk). Symlinks are not followed. `file_delete` removes one file.
 5. **Principal rule** — this identity may use that capability. `--tools echo` installs echo in the guest and an allow rule for the **operator** only.
 6. **Risk action** — `allow` / `deny` / `elevate` / `flag`.
 
@@ -43,8 +43,9 @@ Principal: `{issuer, subject, role}` (e.g. `local:operator`, `telegram:12345`). 
 Deterministic. No LLM judgment on Node.
 
 - `chat` — implicit, no tool
-- `low` — `echo`, `file_read`, `file_list` (operator allow if launched)
-- `write` — `file_write`; `elevate` for non-operator
+- `low` — `echo`, `file_read`, `file_list`, `file_search` (operator allow if launched)
+- `write` — `file_write`, `file_mkdir`, `file_delete`; `elevate` for non-operator
+- `memory` — local operator query and agent-note write when memory is on; deny when memory is off or the principal is not the operator. A guest write cannot change an operator note.
 - `exec` / `net` — future shell/network; `elevate` for non-operator
 
 `tools_schema` sent to the LLM is the intersection of the launch allowlist and this principal’s **allow** rules.

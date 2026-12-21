@@ -51,10 +51,31 @@ def test_echo_denied_for_channel_user() -> None:
     assert policy.visible_tools() == frozenset()
 
 
-def test_chat_default_deny_memory() -> None:
+def test_operator_memory_on_by_default() -> None:
     policy = PolicyEngine(agent_id="a", allowed_tools=frozenset())
     decision = policy.evaluate(_msg(EngineId.ENGINE4, "memory:write", {"key": "k", "value": "v"}))
+    assert decision.decision == "allow"
+
+
+def test_memory_off_denies_write() -> None:
+    policy = PolicyEngine(agent_id="a", allowed_tools=frozenset(), memory=False)
+    decision = policy.evaluate(_msg(EngineId.ENGINE4, "memory:write", {"key": "k", "value": "v"}))
     assert decision.decision == "deny"
+
+
+def test_channel_user_memory_denied() -> None:
+    user = Principal(issuer="telegram", subject="1", role=Role.USER, zone=Zone.CHANNEL)
+    policy = PolicyEngine(agent_id="a", allowed_tools=frozenset(), principal=user)
+    decision = policy.evaluate(_msg(EngineId.ENGINE4, "memory:query", {"key": "k"}))
+    assert decision.decision == "deny"
+
+
+def test_agent_notes_off_allows_query_denies_write() -> None:
+    policy = PolicyEngine(agent_id="a", allowed_tools=frozenset(), agent_notes=False)
+    query = policy.evaluate(_msg(EngineId.ENGINE4, "memory:query", {"key": "k"}))
+    write = policy.evaluate(_msg(EngineId.ENGINE4, "memory:write", {"key": "k", "value": "v"}))
+    assert query.decision == "allow"
+    assert write.decision == "deny"
 
 
 def test_operator_visible_echo() -> None:

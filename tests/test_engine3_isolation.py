@@ -14,3 +14,5 @@ def test_engine3_has_no_tool_surface() -> None:
     source = inspect.getsource(Engine3)
     assert "echo_run" not in source
     assert "tool_call" not in source
+    assert "memory:" not in source
+    assert "MemoryService" not in source

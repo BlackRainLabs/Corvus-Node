@@ -1,6 +1,6 @@
 .DEFAULT_GOAL := help
 
-.PHONY: help check test lint guest-assets install smoke git-dates
+.PHONY: help check test lint guest-assets install smoke smoke-dev smoke-here dev-live dev-down git-dates
 
 help:
 	@echo "Corvus-Node — a private AI agent for Linux"
@@ -27,6 +27,10 @@ help:
 	@echo "  make test           Unit tests (no virtual machine)"
 	@echo "  make lint"
 	@echo "  make smoke          Live run against the installed Corvus-Node"
+	@echo "  make dev-live       Refresh the separate live-test Node (sudo)"
+	@echo "  make smoke-dev      Live run against that live-test Node"
+	@echo "  make smoke-here     Live run from this session (passwordless wrapper)"
+	@echo "  make dev-down       Stop the live-test Node"
 	@echo
 	@echo "Ship a version: bump pyproject + __version__ + README, merge main"
 	@echo
@@ -53,3 +57,15 @@ install:
 
 smoke:
 	CORVUS_NODE_SMOKE=1 pytest tests/test_kvm_smoke.py -q
+
+dev-live:
+	bash packaging/dev-live.sh up
+
+dev-down:
+	bash packaging/dev-live.sh down
+
+smoke-dev:
+	bash packaging/dev-smoke.sh
+
+smoke-here:
+	bash packaging/smoke-here.sh

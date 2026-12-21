@@ -101,6 +101,139 @@ def test_hello_does_not_list() -> None:
     assert out.tool_calls == []
 
 
+def test_remember_is_a_memory_call() -> None:
+    out = StubLlm().complete(
+        [{"role": "user", "content": "remember color blue"}],
+        memory=True,
+    )
+    assert out.tool_calls == []
+    assert out.memory_calls[0]["op"] == "write"
+    assert out.memory_calls[0]["key"] == "color"
+    assert out.memory_calls[0]["value"] == "blue"
+
+
+def test_recall_is_a_memory_query() -> None:
+    out = StubLlm().complete(
+        [{"role": "user", "content": "recall color"}],
+        memory=True,
+    )
+    assert out.memory_calls[0]["op"] == "query"
+    assert out.memory_calls[0]["key"] == "color"
+
+
+def test_remember_ignored_when_memory_off() -> None:
+    out = StubLlm().complete([{"role": "user", "content": "remember color blue"}])
+    assert out.memory_calls == []
+    assert "remember color blue" in out.content
+
+
+def test_remember_that_and_what_is() -> None:
+    saved = StubLlm().complete(
+        [{"role": "user", "content": "remember that color is blue"}],
+        memory=True,
+    )
+    assert saved.memory_calls[0]["op"] == "write"
+    assert saved.memory_calls[0]["key"] == "color"
+    assert saved.memory_calls[0]["value"] == "blue"
+    asked = StubLlm().complete(
+        [{"role": "user", "content": "what is color"}],
+        memory=True,
+    )
+    assert asked.memory_calls[0]["op"] == "query"
+    assert asked.memory_calls[0]["key"] == "color"
+
+
+def test_forget_is_a_memory_call() -> None:
+    out = StubLlm().complete(
+        [{"role": "user", "content": "forget color"}],
+        memory=True,
+    )
+    assert out.memory_calls[0]["op"] == "forget"
+    assert out.memory_calls[0]["key"] == "color"
+
+
+def test_remember_skipped_when_agent_notes_off() -> None:
+    out = StubLlm().complete(
+        [{"role": "user", "content": "remember color blue"}],
+        memory=True,
+        agent_notes=False,
+    )
+    assert out.memory_calls == []
+    asked = StubLlm().complete(
+        [{"role": "user", "content": "recall color"}],
+        memory=True,
+        agent_notes=False,
+    )
+    assert asked.memory_calls[0]["op"] == "query"
+
+
+def test_after_memory_replies() -> None:
+    wrote = StubLlm().complete(
+        [
+            {"role": "user", "content": "remember color blue"},
+            {"role": "memory", "content": "{'ok': True, 'key': 'color'}"},
+        ]
+    )
+    assert wrote.content == "Stub remembered color."
+    recalled = StubLlm().complete(
+        [
+            {"role": "user", "content": "recall color"},
+            {"role": "memory", "content": "{'key': 'color', 'value': 'blue'}"},
+        ]
+    )
+    assert recalled.content == "Stub remembered color: blue"
+    missing = StubLlm().complete(
+        [
+            {"role": "user", "content": "recall color"},
+            {"role": "memory", "content": "{'key': 'color', 'value': None}"},
+        ]
+    )
+    assert missing.content == "Stub remembered color: (none)"
+    forgot = StubLlm().complete(
+        [
+            {"role": "user", "content": "forget color"},
+            {"role": "memory", "content": "{'ok': True, 'key': 'color', 'forgotten': True}"},
+        ]
+    )
+    assert forgot.content == "Stub forgot color."
+
+
+def test_what_do_you_know_echoes_injected_notes() -> None:
+    out = StubLlm().complete(
+        [
+            {
+                "role": "system",
+                "content": (
+                    "Operator notes:\n- rule: be brief\n"
+                    "Agent notes (not operator rules):\n- color: blue"
+                ),
+            },
+            {"role": "user", "content": "what do you know"},
+        ]
+    )
+    assert "be brief" in out.content
+    assert "blue" in out.content
+
+
+def test_mkdir_delete_search_keywords() -> None:
+    mkdir = StubLlm().complete(
+        [{"role": "user", "content": "mkdir notes"}],
+        tools_schema=[{"name": "file_mkdir"}],
+    )
+    assert mkdir.tool_calls[0]["name"] == "file_mkdir"
+    deleted = StubLlm().complete(
+        [{"role": "user", "content": "delete notes.txt"}],
+        tools_schema=[{"name": "file_delete"}],
+    )
+    assert deleted.tool_calls[0]["name"] == "file_delete"
+    found = StubLlm().complete(
+        [{"role": "user", "content": "search hello"}],
+        tools_schema=[{"name": "file_search"}],
+    )
+    assert found.tool_calls[0]["name"] == "file_search"
+    assert found.tool_calls[0]["arguments"]["query"] == "hello"
+
+
 def test_after_tools_stops() -> None:
     out = StubLlm().complete(
         [

@@ -129,6 +129,8 @@ def test_help_and_version(capsys: pytest.CaptureFixture[str]) -> None:
     assert "corvus gui" in out or "splash" in out
     assert "settings set workspace default" in out
     assert "file_list" in out
+    assert "corvus memory" in out
+    assert "saved memory" in out
     assert "CLI and GUI" in out
     assert "bring Corvus up" not in out
     assert main(["version"]) == 0

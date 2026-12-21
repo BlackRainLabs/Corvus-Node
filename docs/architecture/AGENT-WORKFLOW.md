@@ -2,7 +2,7 @@
 **Status:** Current
 **Organization:** Black Rain Labs
 **Division:** Research & Development Division
-**Last Updated:** 2026-10-16
+**Last Updated:** 2026-12-20
 **Related Documents:** OVERVIEW.md, POLICY.md, OPERATIONS.md, CHANGES.md, SECURITY.md
 **Must Update on Change:** CHANGES.md
 **AI Instruction:** When revising this document, review Core Principles & Invariants in OVERVIEW.md. Engine 3 must never call tools or memory. Node is on the host; engines are in the VM.
@@ -45,8 +45,8 @@ Mandatory rules for the four engines inside the Firecracker VM. Guest code is un
 - May originate `tool_call` and `tool_result` only.
 - Must not execute until inbound `tool_call_response` has `approved: true`.
 - Guest-side tools (`echo`) run in the guest after allow. Node never runs arbitrary agent tool code.
-- `file_read` / `file_write` / `file_list` are Node-owned host I/O on an allowed workspace. Engine 1 must use `tool_call_response.result` and must not open host files.
-- File-tool paths stay under `/workspace`. `file_list` may name the workspace root and lists one directory level. Node denies and flags `path_escape` before allow. The default host directory is not allowed until the operator sets it.
+- `file_read` / `file_write` / `file_list` / `file_search` / `file_mkdir` / `file_delete` are Node-owned host I/O on an allowed workspace. Engine 1 must use `tool_call_response.result` and must not open host files.
+- File-tool paths stay under `/workspace`. `file_list` and `file_search` may name the workspace root. `file_list` lists one directory level. `file_search` returns a capped hit list. Node denies and flags `path_escape` before allow. The default host directory is not allowed until the operator sets it.
 
 ### Engine 2 — Channels
 
@@ -59,11 +59,14 @@ Mandatory rules for the four engines inside the Firecracker VM. Guest code is un
 - Must not hold provider API keys (those stay on Node).
 - Emits `llm_request` only; waits for `llm_response`.
 - When `llm_response` includes `tool_calls`, Engine 3 records them for Engine 1. It does not execute them.
+- When `llm_response` includes `memory_calls`, the turn loop sends those to Engine 4. Engine 3 does not execute them.
+- Node injects the capped core memory block into the messages it passes to the model. The guest cannot strip that block.
 - Node's `StubLlm` is the test stand-in. A new tool is not done until the stub can request it from user text and `make test` covers that path.
 
 ### Engine 4 — Memory
 
 - Only engine that may originate `memory:query` / `memory:write`.
-- Node owns the store (`private` namespace in v1).
+- Node owns the store. Guest writes are agent notes. They cannot change operator notes.
+- See [MEMORY.md](MEMORY.md).
 
 **Black Rain Labs - Research & Development Division**

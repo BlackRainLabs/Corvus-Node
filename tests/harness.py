@@ -34,6 +34,8 @@ async def run_paired_chat(
     guest_tools: frozenset[str] | None = None,
     workspace_paths: tuple[str, ...] = (),
     principal: Principal | None = None,
+    memory: bool = True,
+    agent_notes: bool = True,
 ) -> tuple[list[str], NodeSession]:
     left, right = socket.socketpair()
     prompts: asyncio.Queue[str | None] = asyncio.Queue()
@@ -45,6 +47,8 @@ async def run_paired_chat(
         once=False,
         prompts=prompts,
         responses=responses,
+        memory=memory,
+        agent_notes=agent_notes,
     )
     session = NodeSession(config)
     host_reader, host_writer = await _streams_from_sock(left)
@@ -79,6 +83,8 @@ async def run_paired_turn(
     guest_tools: frozenset[str] | None = None,
     workspace_paths: tuple[str, ...] = (),
     principal: Principal | None = None,
+    memory: bool = True,
+    agent_notes: bool = True,
 ) -> tuple[str, NodeSession]:
     left, right = socket.socketpair()
     config = LaunchConfig(
@@ -86,6 +92,8 @@ async def run_paired_turn(
         allowed_tools=tools,
         workspace_paths=workspace_paths,
         principal=principal or operator_principal(),
+        memory=memory,
+        agent_notes=agent_notes,
     )
     session = NodeSession(config)
     host_reader, host_writer = await _streams_from_sock(left)

@@ -15,6 +15,7 @@ import time
 from dataclasses import dataclass, field
 
 from corvus_node.gateway.adapter import LocalCliAdapter
+from corvus_node.memory.service import MemoryError, MemoryService
 from corvus_node.node.control import (
     ControlClient,
     ControlError,
@@ -99,11 +100,15 @@ def _config_from_payload(payload: dict) -> LaunchConfig:
     tools = payload.get("tools") or []
     workspace = payload.get("workspace") or []
     adapter = LocalCliAdapter("")
+    memory = payload.get("memory", True)
+    agent_notes = payload.get("agent_notes", True)
     return LaunchConfig(
         allowed_tools=frozenset(str(t) for t in tools),
         workspace_paths=tuple(str(p) for p in workspace),
         principal=adapter.principal(),
         once=False,
+        memory=bool(memory),
+        agent_notes=bool(agent_notes),
     )
 
 
@@ -165,6 +170,49 @@ async def _handle_control(
             payload = msg.get("payload") or {}
             if type_ == "status":
                 await write_frame(writer, "status_ok", state.snapshot())
+            elif type_ == "memory_list":
+                await write_frame(writer, "memory_ok", {"notes": MemoryService().list_notes()})
+            elif type_ == "memory_search":
+                query = str(payload.get("query", ""))
+                await write_frame(
+                    writer,
+                    "memory_ok",
+                    {"notes": MemoryService().search(query)},
+                )
+            elif type_ == "memory_show":
+                note = MemoryService().show(str(payload.get("note", "")))
+                if note is None:
+                    await write_frame(
+                        writer,
+                        "error",
+                        {"code": "missing", "reason": "memory note missing"},
+                    )
+                else:
+                    await write_frame(writer, "memory_ok", {"note": note})
+            elif type_ == "memory_set":
+                try:
+                    note = MemoryService().write(
+                        str(payload.get("key", "")),
+                        str(payload.get("text", "")),
+                        kind="operator",
+                        note_type="user",
+                        provenance={"writer": "operator"},
+                    )
+                except MemoryError as exc:
+                    await write_frame(writer, "error", {"code": "memory", "reason": str(exc)})
+                else:
+                    await write_frame(writer, "memory_ok", {"note": note})
+            elif type_ in {"memory_forget", "memory_purge"}:
+                store = MemoryService()
+                try:
+                    if type_ == "memory_forget":
+                        note = store.forget(str(payload.get("note", "")))
+                    else:
+                        note = store.purge(str(payload.get("note", "")))
+                except MemoryError as exc:
+                    await write_frame(writer, "error", {"code": "memory", "reason": str(exc)})
+                else:
+                    await write_frame(writer, "memory_ok", {"note": note})
             elif type_ == "settings_get":
                 await write_frame(
                     writer,
@@ -368,6 +416,8 @@ def rpc_start(config: LaunchConfig) -> dict:
     payload = {
         "tools": sorted(config.allowed_tools),
         "workspace": list(config.workspace_paths),
+        "memory": config.memory,
+        "agent_notes": config.agent_notes,
     }
     with ControlClient() as client:
         frame = client.rpc("start", payload)

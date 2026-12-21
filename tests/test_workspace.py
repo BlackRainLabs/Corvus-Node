@@ -13,8 +13,11 @@ from corvus_node.node.workspace import (
     WorkspaceError,
     default_workspace_path,
     ensure_default_workspace,
+    host_file_delete,
     host_file_list,
+    host_file_mkdir,
     host_file_read,
+    host_file_search,
     host_file_write,
     resolve_host_workspace,
 )
@@ -120,3 +123,15 @@ def test_host_file_list_caps_entries(tmp_path: Path) -> None:
     listed = host_file_list(tmp_path, ".")
     assert len(listed["entries"]) == LIST_MAX
     assert listed.get("truncated") is True
+
+
+def test_host_file_mkdir_delete_search(tmp_path: Path) -> None:
+    made = host_file_mkdir(tmp_path, "notes")
+    assert made.get("ok") is True
+    (tmp_path / "notes" / "a.txt").write_text("hello there", encoding="utf-8")
+    found = host_file_search(tmp_path, "/workspace", "hello")
+    assert found["hits"][0]["name"] == "a.txt"
+    gone = host_file_delete(tmp_path, "notes/a.txt")
+    assert gone.get("ok") is True
+    assert host_file_search(tmp_path, "/workspace", "hello")["hits"] == []
+    assert host_file_delete(tmp_path, "../outside")["error"] == "path_escape"

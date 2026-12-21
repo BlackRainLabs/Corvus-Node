@@ -31,7 +31,6 @@ from corvus_node.node.daemon import (
     rpc_status,
     rpc_stop,
     serve_forever,
-    start_daemon,
     wait_node_gone,
     wait_node_ready,
 )
@@ -65,7 +64,6 @@ from corvus_node.vm.launcher import (
     GuestBootTimeout,
     IsolationUnavailable,
     ensure_runtime,
-    launch_turn,
     probe_isolation,
     require_root,
 )
@@ -97,6 +95,24 @@ def main(argv: list[str] | None = None) -> int:
     _yes_flag(start_p, help_text="also start the isolated agent (do not ask)")
     sub.add_parser("chat", help="talk to the agent until /exit")
     sub.add_parser("gui", help="show the Corvus-Node splash (this preview)")
+    memory_p = sub.add_parser("memory", help="list, search, or change saved notes")
+    memory_sub = memory_p.add_subparsers(dest="memory_cmd")
+    memory_sub.add_parser("list", help="list saved notes")
+    search_p = memory_sub.add_parser("search", help="search saved notes")
+    search_p.add_argument("query")
+    show_p = memory_sub.add_parser("show", help="show one note")
+    show_p.add_argument("note")
+    set_mem = memory_sub.add_parser("set", help="save an operator note")
+    set_mem.add_argument("key")
+    set_mem.add_argument("text")
+    forget_p = memory_sub.add_parser("forget", help="hide a note from the agent")
+    forget_p.add_argument("note")
+    purge_p = memory_sub.add_parser("purge", help="erase a note's text")
+    purge_p.add_argument("note")
+    memory_sub.add_parser("off", help="turn memory off for the next start")
+    memory_sub.add_parser("on", help="turn memory on for the next start")
+    notes_p = memory_sub.add_parser("agent-notes", help="turn agent notes on or off")
+    notes_p.add_argument("state", choices=["on", "off"])
     stop_p = sub.add_parser("stop", help="end the session and shut Corvus-Node down")
     _yes_flag(stop_p)
     vm_p = sub.add_parser("vm", help="the isolated agent session")
@@ -111,13 +127,13 @@ def main(argv: list[str] | None = None) -> int:
     settings_p = sub.add_parser("settings", help="show or remember the folder and tools")
     settings_sub = settings_p.add_subparsers(dest="settings_cmd")
     set_p = settings_sub.add_parser("set", help="remember a launch rule for the next start")
-    set_p.add_argument("key", choices=["tools", "workspace"])
+    set_p.add_argument("key", choices=["tools", "workspace", "memory", "agent-notes"])
     set_p.add_argument(
         "value",
-        help="tool list (echo,file_read,file_write,file_list), a folder path, or default",
+        help="tool list, a folder path, default, or on/off for memory",
     )
     unset_p = settings_sub.add_parser("unset", help="clear a launch rule; the folder stays on disk")
-    unset_p.add_argument("key", choices=["tools", "workspace"])
+    unset_p.add_argument("key", choices=["tools", "workspace", "memory", "agent-notes"])
     run_p = sub.add_parser("run", help="one reply, then done")
     run_p.add_argument(
         "--once",
@@ -139,6 +155,8 @@ def main(argv: list[str] | None = None) -> int:
         return _status(brief=bool(args.brief))
     if args.command == "settings":
         return _settings(args)
+    if args.command == "memory":
+        return _memory(args)
     if args.command == "chat":
         return _run_chat()
     if args.command == "gui":
@@ -184,7 +202,7 @@ def _launch_flags(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--tools",
         default=None,
-        help="comma-separated tools to allow (echo, file_read, file_write, file_list)",
+        help="tools: echo,file_read,file_write,file_list,file_mkdir,file_delete,file_search",
     )
     parser.add_argument(
         "--workspace",
@@ -209,6 +227,8 @@ def _config(merged: LaunchSettings, *, once: bool = False, user_text: str = "") 
         workspace_paths=paths,
         principal=adapter.principal(),
         once=once,
+        memory=merged.memory,
+        agent_notes=merged.agent_notes,
     )
 
 
@@ -263,6 +283,11 @@ def _status(*, brief: bool = False) -> int:
     running = snap is not None and str(snap.get("state") or "") == "running"
     if not running and not brief:
         print(format_workspace_line(_remembered_workspace(), default_workspace=default))
+        try:
+            remembered = load_launch()
+            print("Memory: on" if remembered.memory else "Memory: off")
+        except SettingsError:
+            print("Memory: (unreadable)")
     if pid is None:
         print(f"Hint: {not_running_hint()}")
     if brief:
@@ -318,6 +343,89 @@ def _vm_status() -> int:
     return 0
 
 
+def _memory(args: argparse.Namespace) -> int:
+    cmd = getattr(args, "memory_cmd", None) or "list"
+    if cmd in {"on", "off", "agent-notes"}:
+        try:
+            stored = load_launch()
+            if cmd == "agent-notes":
+                stored = LaunchSettings(
+                    tools=stored.tools,
+                    workspace=stored.workspace,
+                    memory=stored.memory,
+                    agent_notes=args.state == "on",
+                )
+            else:
+                stored = LaunchSettings(
+                    tools=stored.tools,
+                    workspace=stored.workspace,
+                    memory=cmd == "on",
+                    agent_notes=stored.agent_notes,
+                )
+            save_launch(stored)
+        except SettingsError as exc:
+            print(f"corvus: {exc}", file=sys.stderr)
+            return 2
+        sys.stdout.write(
+            format_settings(load_launch(), default_workspace=str(ensure_default_workspace()))
+        )
+        if node_pid() is not None:
+            print(
+                "corvus: running VM is unchanged until vm stop then vm start",
+                file=sys.stderr,
+            )
+        return 0
+    if node_pid() is None:
+        print(f"corvus: {not_running_hint()}", file=sys.stderr)
+        return 2
+    payload: dict[str, str] = {}
+    if cmd == "search":
+        payload["query"] = args.query
+    elif cmd in {"show", "forget", "purge"}:
+        payload["note"] = args.note
+    elif cmd == "set":
+        payload["key"] = args.key
+        payload["text"] = args.text
+    elif cmd != "list":
+        print(
+            f"corvus: v{__version__} requires: memory list|search|show|set|forget|purge",
+            file=sys.stderr,
+        )
+        return 2
+    try:
+        with ControlClient() as client:
+            frame = client.rpc(f"memory_{cmd}", payload)
+    except ControlError as exc:
+        print(f"corvus: {exc}", file=sys.stderr)
+        return 2
+    if frame["type"] == "error":
+        print(f"corvus: {frame['payload'].get('reason', 'memory error')}", file=sys.stderr)
+        return 2
+    body = frame.get("payload") or {}
+    if cmd == "show":
+        print(json_note(body.get("note")))
+        return 0
+    if cmd == "set":
+        print(f"saved {body.get('note', {}).get('key', args.key)}")
+        return 0
+    if cmd in {"forget", "purge"}:
+        print(f"{cmd} {args.note}")
+        return 0
+    notes = body.get("notes") or []
+    if not notes:
+        print("No saved notes.")
+        return 0
+    for note in notes:
+        print(f"{note.get('id')}  {note.get('kind')}  {note.get('key')}  {note.get('status')}")
+    return 0
+
+
+def json_note(note: object) -> str:
+    import json
+
+    return json.dumps(note, indent=2, ensure_ascii=False)
+
+
 def _settings(args: argparse.Namespace) -> int:
     cmd = getattr(args, "settings_cmd", None)
     try:
@@ -342,18 +450,65 @@ def _settings(args: argparse.Namespace) -> int:
             return 0
         if cmd == "set":
             if args.key == "tools":
-                stored = LaunchSettings(tools=parse_tools(args.value), workspace=stored.workspace)
-            else:
+                stored = LaunchSettings(
+                    tools=parse_tools(args.value),
+                    workspace=stored.workspace,
+                    memory=stored.memory,
+                    agent_notes=stored.agent_notes,
+                )
+            elif args.key == "workspace":
                 stored = LaunchSettings(
                     tools=stored.tools,
                     workspace=resolve_workspace_setting(args.value),
+                    memory=stored.memory,
+                    agent_notes=stored.agent_notes,
+                )
+            elif args.value not in {"on", "off"}:
+                raise SettingsError("memory settings use on or off")
+            elif args.key == "memory":
+                stored = LaunchSettings(
+                    tools=stored.tools,
+                    workspace=stored.workspace,
+                    memory=args.value == "on",
+                    agent_notes=stored.agent_notes,
+                )
+            else:
+                stored = LaunchSettings(
+                    tools=stored.tools,
+                    workspace=stored.workspace,
+                    memory=stored.memory,
+                    agent_notes=args.value == "on",
                 )
             save_launch(stored)
         elif cmd == "unset":
             if args.key == "tools":
-                stored = LaunchSettings(tools=frozenset(), workspace=stored.workspace)
+                stored = LaunchSettings(
+                    tools=frozenset(),
+                    workspace=stored.workspace,
+                    memory=stored.memory,
+                    agent_notes=stored.agent_notes,
+                )
+            elif args.key == "workspace":
+                stored = LaunchSettings(
+                    tools=stored.tools,
+                    workspace=None,
+                    memory=stored.memory,
+                    agent_notes=stored.agent_notes,
+                )
+            elif args.key == "memory":
+                stored = LaunchSettings(
+                    tools=stored.tools,
+                    workspace=stored.workspace,
+                    memory=True,
+                    agent_notes=stored.agent_notes,
+                )
             else:
-                stored = LaunchSettings(tools=stored.tools, workspace=None)
+                stored = LaunchSettings(
+                    tools=stored.tools,
+                    workspace=stored.workspace,
+                    memory=stored.memory,
+                    agent_notes=True,
+                )
             save_launch(stored)
         else:
             print(f"corvus: unknown settings command {cmd}", file=sys.stderr)
@@ -376,18 +531,8 @@ def _start(merged: LaunchSettings) -> int:
     try:
         rpc_start(config)
     except ControlError as exc:
-        if (
-            exc.code == "not_running"
-            and os.geteuid() == 0
-            and os.environ.get("CORVUS_NODE_SMOKE", "").strip() == "1"
-        ):
-            try:
-                start_daemon(config)
-            except (IsolationUnavailable, GuestBootTimeout, AlreadyRunning, OSError) as boot:
-                return _launch_errors(boot)
-        else:
-            print(f"corvus: {exc}", file=sys.stderr)
-            return 2
+        print(f"corvus: {exc}", file=sys.stderr)
+        return 2
     print("corvus: agent started", file=sys.stderr)
     return 0
 
@@ -450,17 +595,8 @@ def _serve(merged: LaunchSettings) -> int:
 def _run_once(text: str, merged: LaunchSettings) -> int:
     if node_pid() is not None:
         return _run_once_via_node(text, merged)
-    smoke = os.environ.get("CORVUS_NODE_SMOKE", "").strip() == "1"
-    if os.geteuid() != 0 or not smoke:
-        print(f"corvus: {not_running_hint()}", file=sys.stderr)
-        return 2
-    config = _config(merged, once=True, user_text=text)
-    try:
-        response = asyncio.run(launch_turn(config))
-    except (IsolationUnavailable, GuestBootTimeout, OSError) as exc:
-        return _launch_errors(exc)
-    print(response)
-    return 0
+    print(f"corvus: {not_running_hint()}", file=sys.stderr)
+    return 2
 
 
 def _run_once_via_node(text: str, merged: LaunchSettings) -> int:

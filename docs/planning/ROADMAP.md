@@ -2,13 +2,13 @@
 **Status:** Current
 **Organization:** Black Rain Labs
 **Division:** Research & Development Division
-**Last Updated:** 2026-10-16
+**Last Updated:** 2026-12-20
 **Related Documents:** CHANGES.md, OPERATIONS.md, OVERVIEW.md, POLICY.md, SECURITY.md
 **Must Update on Change:** CHANGES.md
 
 # Roadmap
 
-## Now (v0.1.9 — default workspace)
+## Now (v0.2.0 — saved memory)
 
 - `./install.sh` into `$HOME/Corvus-Node` (idempotent; sudo only when needed; `corvus` on PATH uses group `corvus` automatically)
 - First-install bake works on Ubuntu/Kubuntu (`mktemp` unpack, Debian archive keyring, payload copy without host pydantic)
@@ -27,18 +27,18 @@
 - Live host workspace, jailer, hop MAC, RBAC, stub chat
 - Default workspace `$XDG_DATA_HOME/corvus-node/workspace` (or `~/.local/share/corvus-node/workspace`), mode `0700`, created by the operator CLI. Disabled until `settings set workspace default`. `settings unset workspace` leaves the directory in place
 - `file_list` lists one directory level on an allowed workspace (stub-first)
-- Unit tests without a VM (`make test`); installed-Node KVM smoke (`make smoke`)
+- `file_mkdir`, `file_delete`, and `file_search` on an allowed workspace (stub-first)
+- Saved memory on the host. On by default for the local operator. The model can remember, recall, and forget. `corvus memory` lists, searches, edits, forgets, and purges. A later GUI uses the same Node RPCs
+- Unit tests without a VM (`make test`); operator KVM smoke (`make smoke`); checkout live-test Node (`make dev-live`, `make smoke-dev`)
 
 ## Next
 
-More tools, stub-first (`StubLlm` + `tests/test_stub.py`). Do not wait for a provider.
+A live model behind Node, using the same `memory_calls` path. Stub stays the CI stand-in.
 
 ## Later
 
 - Skills in-guest after host allow
-- Real LLM provider behind Node (first live chat turn that is not the stub)
 - Finish RBAC (elevation UX, remaining firewall gaps)
-- Engine 4 durable `private` memory on the host
 - Split E1 vs E3 as separate guest processes
 - Polkit later. This version: `corvus` on PATH uses group `corvus` via `sg` (no `newgrp`)
 - Full operator window (Qt) on the same Node control socket (after AVAILABLE + requests)

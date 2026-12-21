@@ -17,6 +17,9 @@ TOOL_SCHEMAS: dict[str, dict[str, str]] = {
     "file_read": {"name": "file_read", "description": "Read a file under /workspace"},
     "file_list": {"name": "file_list", "description": "List one directory under /workspace"},
     "file_write": {"name": "file_write", "description": "Write a file under /workspace"},
+    "file_mkdir": {"name": "file_mkdir", "description": "Create a directory under /workspace"},
+    "file_delete": {"name": "file_delete", "description": "Delete a file under /workspace"},
+    "file_search": {"name": "file_search", "description": "Search text under /workspace"},
 }
 HISTORY_MAX = 32
 
@@ -65,6 +68,23 @@ class GuestTurn:
         messages.append({"role": "user", "content": user_text})
         self._trim(messages)
         llm_out = await self.engine3.infer(messages, origin=origin, tools_schema=schema)
+        memory_calls = llm_out.get("memory_calls") or []
+        for call in memory_calls:
+            op = str(call.get("op", ""))
+            key = str(call.get("key", ""))
+            if op == "query":
+                result = await self.engine4.query(key, origin=origin)
+            elif op == "forget":
+                result = await self.engine4.forget(key, origin=origin)
+            else:
+                result = await self.engine4.write(key, str(call.get("value", "")), origin=origin)
+            messages.append(
+                {
+                    "role": "memory",
+                    "content": str(result),
+                    "memory_call_id": call.get("id"),
+                }
+            )
         for call in llm_out.get("tool_calls") or []:
             name = str(call.get("name", ""))
             arguments = call.get("arguments") or {}
@@ -79,7 +99,7 @@ class GuestTurn:
             messages.append(
                 {"role": "tool", "content": str(result), "tool_call_id": call.get("id")}
             )
-        if llm_out.get("tool_calls"):
+        if llm_out.get("tool_calls") or memory_calls:
             llm_out = await self.engine3.infer(messages, origin=origin, tools_schema=None)
         text = str(llm_out.get("content") or "")
         messages.append({"role": "assistant", "content": text})

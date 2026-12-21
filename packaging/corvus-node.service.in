@@ -1,5 +1,5 @@
 [Unit]
-Description=Corvus-Node privileged Node daemon
+Description=UNIT_DESC_PLACEHOLDER
 Documentation=https://www.BlackRainLabs.com
 After=network-online.target
 

@@ -61,7 +61,23 @@ def test_legacy_nested_vsock_path_exceeds_unix() -> None:
 def test_instance_base_dir_root_uses_var_lib(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("corvus_node.vm.launcher.os.geteuid", lambda: 0)
     monkeypatch.setenv("XDG_RUNTIME_DIR", "/run/user/1000")
+    monkeypatch.delenv("CORVUS_NODE_JAIL_DIR", raising=False)
     assert instance_base_dir() == ROOT_INSTANCE_DIR
+
+
+def test_instance_base_dir_honors_dev_jail(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("corvus_node.vm.launcher.os.geteuid", lambda: 0)
+    monkeypatch.setenv("CORVUS_NODE_JAIL_DIR", "/var/lib/corvus-node-dev")
+    assert instance_base_dir() == Path("/var/lib/corvus-node-dev")
+
+
+def test_guest_cid_honors_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    from corvus_node.vm.launcher import resolve_guest_cid
+
+    monkeypatch.delenv("CORVUS_NODE_GUEST_CID", raising=False)
+    assert resolve_guest_cid() == 3
+    monkeypatch.setenv("CORVUS_NODE_GUEST_CID", "4")
+    assert resolve_guest_cid() == 4
 
 
 def test_require_dev_nodes_rejects_nodev(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
