@@ -1,8 +1,74 @@
 # Architecture Changes Log
 
-**Last Updated:** 2026-10-16
+**Last Updated:** 2026-12-20
 **Organization:** Black Rain Labs
 **Division:** Research & Development Division
+
+## [2026-12-20] - live smoke talks to the live-test Node
+
+**Documents Modified:**
+- `src/corvus_node/cli.py`, `packaging/install.sh`
+- `tests/test_kvm_smoke.py`, `tests/live_dev_node.py`, `tests/test_operator_install.py`
+- `docs/planning/OPERATIONS.md`, `CHANGES.md`
+
+**Key Changes:**
+- `make smoke-here` talks to `$HOME/Corvus-Node-dev` after the test isolation fixture. The guest image still connects on vsock port 4040. The live-test Node uses that port and guest CID 4 so it can sit beside the operator Node.
+- `corvus run --once` fails closed when Node is down. Live smoke goes through the Node service.
+
+**Reviewed By:** Black Rain Labs - R&D
+
+---
+
+## [2026-12-20] - separate live-test Node for this checkout
+
+**Documents Modified:**
+- `src/corvus_node/vm/launcher.py`, `packaging/install.sh`, `packaging/corvus-node.service.in`
+- `packaging/dev-live.sh`, `packaging/dev-smoke.sh`, `packaging/smoke-here.sh`, `Makefile`
+- `tests/test_kvm_smoke.py`, `tests/live_dev_node.py`, `tests/test_launcher.py`, `tests/test_operator_install.py`
+- `docs/planning/OPERATIONS.md`, `docs/planning/ROADMAP.md`, `CONTRIBUTING.md`, `README.md`, `guest/README.md`, `AGENTS.md`, `CHANGES.md`
+
+**Key Changes:**
+- `make dev-live` installs this checkout into `$HOME/Corvus-Node-dev` and starts `corvus-node-dev.service`. The operator prefix, PATH command, and `corvus-node.service` stay as they are.
+- `make smoke-dev` runs the live guest against that Node. Sudo asks for a password when needed, including a desktop prompt when the shell has no terminal. The password is not stored.
+- `make smoke-here` runs the live guest from this session through the machine's passwordless smoke wrapper. As root, it refreshes `$HOME/Corvus-Node-dev` first.
+
+**Reviewed By:** Black Rain Labs - R&D
+
+---
+
+## [2026-12-20] - stub memory phrases and a fuller memory test
+
+**Documents Modified:**
+- `src/corvus_node/llm/stub.py`
+- `tests/test_stub.py`, `tests/test_memory.py`, `tests/test_memory_turn.py`, `tests/test_memory_cli.py`, `tests/test_policy.py`, `tests/test_engine3_isolation.py`, `tests/test_kvm_smoke.py`, `tests/harness.py`
+- `CHANGES.md`
+
+**Key Changes:**
+- The stub accepts `remember that KEY is VALUE`, `what is KEY`, `forget KEY`, and `what do you know`. After a memory hop it replies with the stored value, a miss, or a forget.
+- Tests cover the store, paired turns, operator-note protection, injection, memory off, channel deny, and `corvus memory` against a Node control socket.
+
+**Reviewed By:** Black Rain Labs - R&D
+
+---
+
+## [2026-12-20] - v0.2.0 saved memory and workspace tools
+
+**Documents Modified:**
+- `pyproject.toml`, `src/corvus_node/__init__.py`, `README.md`
+- `src/corvus_node/memory/service.py`, `src/corvus_node/policy/engine.py`, `src/corvus_node/node/session.py`, `src/corvus_node/node/settings.py`, `src/corvus_node/node/daemon.py`, `src/corvus_node/node/workspace.py`, `src/corvus_node/node/info.py`, `src/corvus_node/cli.py`
+- `src/corvus_node/llm/stub.py`, `src/corvus_node/runtime/turn.py`, `src/corvus_node/runtime/engines.py`
+- `tests/test_memory.py`, `tests/test_memory_turn.py`, `tests/test_stub.py`, `tests/test_policy.py`, `tests/test_workspace.py`, `tests/test_cli.py`, `tests/harness.py`, `tests/conftest.py`
+- `docs/architecture/MEMORY.md`, `docs/architecture/OVERVIEW.md`, `docs/architecture/POLICY.md`, `docs/architecture/AGENT-WORKFLOW.md`
+- `docs/gui/AVAILABLE.md`, `gui/MEMORY.md`, `gui/README.md`
+- `docs/planning/ROADMAP.md`, `docs/planning/OPERATIONS.md`, `SECURITY.md`, `CHANGES.md`
+
+**Key Changes:**
+- Version **0.2.0**. Host-owned memory is on for the local operator. The model can remember, recall, and forget. Node injects core notes. Operator notes and agent notes stay separate. `corvus memory` lists, searches, sets, forgets, and purges through Node.
+- Workspace tools `file_mkdir`, `file_delete`, and `file_search`. Still the stub model.
+
+**Reviewed By:** Black Rain Labs - R&D
+
+---
 
 ## [2026-10-16] - operator copy lists workspace commands
 

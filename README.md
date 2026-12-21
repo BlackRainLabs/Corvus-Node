@@ -4,7 +4,7 @@
 
 You talk to it in the terminal. It stays in its own locked room — a tiny virtual machine — and cannot wander the rest of your computer. You choose whether it may see a folder. The model never gets a free pass around those rules.
 
-[Black Rain Labs](https://www.BlackRainLabs.com) · **Version 0.1.9** · [AGPLv3](LICENSE)
+[Black Rain Labs](https://www.BlackRainLabs.com) · **Version 0.2.0** · [AGPLv3](LICENSE)
 
 This preview uses a **practice model** (a stub) so you can try the real isolation path today. A live model comes later.
 
@@ -74,9 +74,11 @@ corvus vm stop             # end the session; Corvus-Node stays ready
 
 ## What this preview includes
 
-Chat, start and stop, an echo tool, a default folder that stays off until you allow it, reading, listing, or writing files in a folder you allow, and a splash GUI (`corvus gui`).
+Chat, start and stop, an echo tool, a default folder that stays off until you allow it, reading, listing, searching, writing, creating folders, or deleting files in a folder you allow, saved memory, and a splash GUI (`corvus gui`).
 
-**Not yet:** a live AI model, extra skills, long-term memory, or a full operator window. Commands that are not built yet say so and do nothing. If `corvus gui` cannot find PySide/Qt, it says so — run `./install.sh` or `corvus update`.
+Memory is on for you. Say `remember color blue`, then later `recall color`. `corvus memory` lists notes. `corvus memory off` turns memory off. A running session keeps the old rules until `vm stop` then `vm start`.
+
+**Not yet:** a live AI model, extra skills, or a full operator window. Commands that are not built yet say so and do nothing. If `corvus gui` cannot find PySide/Qt, it says so — run `./install.sh` or `corvus update`.
 
 ## How it stays private
 
@@ -86,7 +88,7 @@ That is the product: isolation, not a plugin.
 
 ## For contributors
 
-Clone this repo only if you are changing the code. `./install.sh` from the clone installs **this tree** (not the GitHub wheel). After you change the clone, run `./install.sh` again, then `make smoke` if you need the live guest. Do not use `corvus update` for that. Bump `pyproject.toml`, `__version__`, and this README only when you want operators to get a new GitHub Release.
+Clone this repo only if you are changing the code. Live-test this checkout with `make dev-live` then `make smoke-dev`. That uses `$HOME/Corvus-Node-dev` and leaves the operator install alone. `./install.sh` from the clone installs **this tree** into the operator prefix (not the GitHub wheel). Do not use `corvus update` for clone work. Bump `pyproject.toml`, `__version__`, and this README only when you want operators to get a new GitHub Release.
 
 ```bash
 git clone https://github.com/BlackRainLabs/Corvus-Node.git

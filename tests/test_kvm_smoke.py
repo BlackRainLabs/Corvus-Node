@@ -17,14 +17,18 @@ from corvus_node.cli import main
 from corvus_node.node.control import ControlError, node_pid
 from corvus_node.node.daemon import rpc_status
 
-_SKIP_NO_SMOKE = "set CORVUS_NODE_SMOKE=1 after ./install.sh (no sudo for the tests)"
-_SKIP_NO_NODE = "Node service is not running; ./install.sh, then CORVUS_NODE_SMOKE=1"
+from .live_dev_node import bring_up_dev_node, checkout_home, dev_prefix
+
+_SKIP_NO_SMOKE = "set CORVUS_NODE_SMOKE=1 after ./install.sh or make smoke-here"
+_SKIP_NO_NODE = "Node service is not running; make smoke-here, or make dev-live then make smoke-dev"
 _SKIP_VM_BUSY = "guest VM is already running; corvus vm stop first"
 
 
 def _installed_smoke_ready() -> tuple[bool, str]:
     if os.environ.get("CORVUS_NODE_SMOKE", "").strip() != "1":
         return False, _SKIP_NO_SMOKE
+    if os.geteuid() == 0:
+        return True, ""
     if node_pid() is None:
         return False, _SKIP_NO_NODE
     try:
@@ -41,17 +45,39 @@ _READY, _SKIP_REASON = _installed_smoke_ready()
 pytestmark = pytest.mark.skipif(not _READY, reason=_SKIP_REASON)
 
 
+@pytest.fixture(scope="session", autouse=True)
+def root_live_test_node() -> None:
+    """Passwordless smoke on this machine runs as root and starts the dev Node."""
+    if os.environ.get("CORVUS_NODE_SMOKE", "").strip() != "1":
+        return
+    if os.geteuid() != 0:
+        return
+    bring_up_dev_node()
+    if node_pid() is None:
+        raise RuntimeError("live-test Node did not come up")
+    snap = rpc_status()
+    if snap.get("state") == "running":
+        main(["vm", "stop", "--yes"])
+
+
 @pytest.fixture(autouse=True)
-def use_installed_runtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep XDG isolation; talk to the installed Node socket."""
-    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path / "xdg-config"))
-    monkeypatch.setenv("CORVUS_NODE_SKIP_UPDATE_CHECK", "1")
+def use_installed_runtime(isolate_host_state: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep XDG isolation; talk to the operator Node or the separate dev Node."""
+    target = os.environ.get("CORVUS_NODE_SMOKE_TARGET", "").strip()
+    if target == "dev" or os.geteuid() == 0:
+        prefix = dev_prefix()
+        monkeypatch.setenv("HOME", str(checkout_home()))
+        monkeypatch.setenv("CORVUS_NODE_PREFIX", str(prefix))
+        monkeypatch.setenv("CORVUS_NODE_RUNTIME_DIR", str(prefix / "run"))
+        return
     monkeypatch.delenv("CORVUS_NODE_RUNTIME_DIR", raising=False)
 
 
 @pytest.fixture(autouse=True)
-def _reap_guest_vm() -> None:
+def _reap_guest_vm(use_installed_runtime: None) -> None:
     yield
+    if os.environ.get("CORVUS_NODE_SMOKE", "").strip() != "1":
+        return
     main(["vm", "stop", "--yes"])
 
 
@@ -168,3 +194,41 @@ def test_vm_start_status_chat_stop(
     code = main(["vm", "status"])
     assert code == 0
     assert "VM: idle" in capsys.readouterr().out
+
+
+def test_memory_cli_roundtrip(capsys: pytest.CaptureFixture[str]) -> None:
+    key = "smoke-rule"
+    try:
+        code = main(["memory", "set", key, "be brief"])
+        assert code == 0
+        assert f"saved {key}" in capsys.readouterr().out
+        code = main(["memory", "list"])
+        assert code == 0
+        listed = capsys.readouterr().out
+        assert key in listed
+        code = main(["memory", "search", "brief"])
+        assert code == 0
+        assert key in capsys.readouterr().out
+        code = main(["memory", "show", key])
+        assert code == 0
+        assert "be brief" in capsys.readouterr().out
+    finally:
+        main(["memory", "purge", key])
+
+
+def test_run_once_remember_then_recall(capsys: pytest.CaptureFixture[str]) -> None:
+    key = "smoke-color"
+    try:
+        code = main(["run", "--once", f"remember {key} blue"])
+        assert code == 0
+        assert f"Stub remembered {key}." in capsys.readouterr().out
+        code = main(["run", "--once", f"recall {key}"])
+        assert code == 0
+        assert "blue" in capsys.readouterr().out
+        code = main(["run", "--once", "what do you remember"])
+        assert code == 0
+        remembered = capsys.readouterr().out
+        assert key in remembered
+        assert "blue" in remembered
+    finally:
+        main(["memory", "purge", key])

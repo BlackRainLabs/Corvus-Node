@@ -9,4 +9,6 @@ Read [docs/gui/AVAILABLE.md](../docs/gui/AVAILABLE.md) before calling Node. File
 
 `corvus gui` launches the splash. It does not talk to Node in this version.
 
+Later memory window rules: [MEMORY.md](MEMORY.md). Do not open the memory store. Call Node.
+
 **Black Rain Labs - Research & Development Division**

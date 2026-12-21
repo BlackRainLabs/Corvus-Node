@@ -1,5 +1,6 @@
 #!/bin/bash
 # Privileged install into $HOME/Corvus-Node. Jailer chroots stay /var/lib/corvus-node.
+# CORVUS_NODE_DEV=1 installs a separate live-test Node and leaves the operator unit alone.
 # Organization: Black Rain Labs — Research & Development Division
 set -euo pipefail
 
@@ -7,7 +8,14 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 PYTHON_SYS="${PYTHON:-$(command -v python3)}"
 GROUP="${CORVUS_NODE_GROUP:-corvus}"
 UNIT_DIR="${UNIT_DIR:-/etc/systemd/system}"
-JAIL_DIR="${CORVUS_NODE_JAIL_DIR:-/var/lib/corvus-node}"
+DEV="${CORVUS_NODE_DEV:-0}"
+if [[ "$DEV" == "1" ]]; then
+  JAIL_DIR="${CORVUS_NODE_JAIL_DIR:-/var/lib/corvus-node-dev}"
+  UNIT_NAME="${CORVUS_NODE_UNIT:-corvus-node-dev.service}"
+else
+  JAIL_DIR="${CORVUS_NODE_JAIL_DIR:-/var/lib/corvus-node}"
+  UNIT_NAME="${CORVUS_NODE_UNIT:-corvus-node.service}"
+fi
 
 operator_home() {
   if [[ -n "${SUDO_USER:-}" && "${SUDO_USER}" != "root" ]]; then
@@ -19,6 +27,8 @@ operator_home() {
 
 if [[ -n "${CORVUS_NODE_PREFIX:-}" ]]; then
   PREFIX="$CORVUS_NODE_PREFIX"
+elif [[ "$DEV" == "1" ]]; then
+  PREFIX="$(operator_home)/Corvus-Node-dev"
 else
   PREFIX="$(operator_home)/Corvus-Node"
 fi
@@ -54,8 +64,10 @@ install -d -m 0755 -o root -g "$GROUP" "$BIN_DIR"
 "$VENV/bin/python" -m pip install --upgrade pip
 PIP_SRC="${CORVUS_NODE_PIP_SRC:-$ROOT}"
 "$VENV/bin/python" -m pip install "$PIP_SRC"
-if ! "$VENV/bin/python" -m pip install PySide6; then
-  echo "corvus: GUI extras skipped (PySide6); CLI is available (corvus gui needs them)" >&2
+if [[ "$DEV" != "1" ]]; then
+  if ! "$VENV/bin/python" -m pip install PySide6; then
+    echo "corvus: GUI extras skipped (PySide6); CLI is available (corvus gui needs them)" >&2
+  fi
 fi
 chown -R root:"$GROUP" "$VENV"
 chmod -R u=rwX,g=rX,o= "$VENV"
@@ -101,6 +113,14 @@ chmod -R u=rwX,g=rX,o= "$ASSETS"
   echo "CORVUS_NODE_FIRECRACKER=$FIRECRACKER"
   echo "CORVUS_NODE_JAILER=$JAILER"
   echo "CORVUS_NODE_RUNTIME_DIR=$RUNTIME_DIR"
+  echo "CORVUS_NODE_JAIL_DIR=$JAIL_DIR"
+  if [[ "$DEV" == "1" ]]; then
+    echo "CORVUS_NODE_VSOCK_PORT=${CORVUS_NODE_VSOCK_PORT:-4040}"
+    echo "CORVUS_NODE_GUEST_CID=${CORVUS_NODE_GUEST_CID:-4}"
+    echo "XDG_STATE_HOME=$PREFIX/state"
+    echo "XDG_CONFIG_HOME=$PREFIX/config"
+    echo "XDG_DATA_HOME=$PREFIX/data"
+  fi
 } >"$ENV_FILE"
 chmod 0640 "$ENV_FILE"
 chown root:"$GROUP" "$ENV_FILE"
@@ -129,20 +149,28 @@ EOF
 chmod 0755 "$BIN_DIR/corvus"
 chown root:"$GROUP" "$BIN_DIR/corvus"
 ln -sfn "$BIN_DIR/corvus" "$BIN_DIR/corvus-node"
-install -d -m 0755 /usr/local/bin
-install -m 0755 "$BIN_DIR/corvus" /usr/local/bin/corvus
-ln -sfn /usr/local/bin/corvus /usr/local/bin/corvus-node
+if [[ "$DEV" != "1" ]]; then
+  install -d -m 0755 /usr/local/bin
+  install -m 0755 "$BIN_DIR/corvus" /usr/local/bin/corvus
+  ln -sfn /usr/local/bin/corvus /usr/local/bin/corvus-node
+fi
 
 sed \
   -e "s|PYTHON_PLACEHOLDER|$VENV/bin/python|" \
   -e "s|ENV_FILE_PLACEHOLDER|$ENV_FILE|" \
+  -e "s|UNIT_DESC_PLACEHOLDER|$([[ "$DEV" == "1" ]] && echo "Corvus-Node dev live-test daemon" || echo "Corvus-Node privileged Node daemon")|" \
   "$ROOT/packaging/corvus-node.service.in" \
-  >"$UNIT_DIR/corvus-node.service"
-chmod 0644 "$UNIT_DIR/corvus-node.service"
+  >"$UNIT_DIR/$UNIT_NAME"
+chmod 0644 "$UNIT_DIR/$UNIT_NAME"
 
 if command -v systemctl >/dev/null && [[ -d /run/systemd/system ]]; then
   systemctl daemon-reload
-  systemctl enable --now corvus-node.service
+  systemctl enable "$UNIT_NAME"
+  if [[ "$DEV" == "1" ]]; then
+    systemctl restart "$UNIT_NAME"
+  else
+    systemctl enable --now "$UNIT_NAME"
+  fi
 fi
 
 missing=0

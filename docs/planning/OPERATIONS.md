@@ -2,7 +2,7 @@
 **Status:** Current
 **Organization:** Black Rain Labs
 **Division:** Research & Development Division
-**Last Updated:** 2026-10-16
+**Last Updated:** 2026-12-20
 **Related Documents:** OVERVIEW.md, AGENT-WORKFLOW.md, POLICY.md, ROADMAP.md, CHANGES.md, SECURITY.md, AVAILABLE.md
 **Must Update on Change:** CHANGES.md
 
@@ -32,14 +32,15 @@ Make path (same privileged inner script): `make check`, `make guest-assets`, `su
 
 ## Before merge (this checkout)
 
-`make test` / `make lint` use a developer `.venv`. They do **not** update `$HOME/Corvus-Node`. The live guest talks to the **installed** Node.
+`make test` / `make lint` use a developer `.venv`. They do **not** update `$HOME/Corvus-Node`. Operator `make smoke` talks to the installed Node. Checkout work that is not released yet uses the separate live-test Node.
 
 ```bash
 make test
 make lint
-./install.sh          # this tree; say yes to upgrade if Corvus-Node is already installed
-make smoke            # Node must be up; no guest already running
+make smoke-here       # live guest from this session; uses the passwordless wrapper
 ```
+
+`make smoke-here` runs `/usr/local/sbin/corvus-node-kvm-smoke` with `sudo -n`. That wrapper is already on this machine. As root, smoke refreshes this checkout into `$HOME/Corvus-Node-dev` and starts `corvus-node-dev.service`. It does not replace `$HOME/Corvus-Node`, `/usr/local/bin/corvus`, or `corvus-node.service`. Jail dirs for that Node are `/var/lib/corvus-node-dev`. The live-test Node uses vsock port 4040 (the guest image) and guest CID 4. No root password is stored, and no one has to sit at the machine.
 
 `make test` refuses a frozen `GIT_AUTHOR_DATE` / `GIT_COMMITTER_DATE`. Unset them before you commit. Do not copy those dates from an older commit when rewriting.
 
@@ -93,11 +94,13 @@ Writes a pinned Firecracker **v1.16.1** binary, **jailer**, CI kernel, and Debia
 
 Override paths with `CORVUS_NODE_KERNEL`, `CORVUS_NODE_ROOTFS`, `CORVUS_NODE_FIRECRACKER`, `CORVUS_NODE_JAILER`, and `CORVUS_NODE_CACHE`. Details: `guest/README.md`.
 
-Live KVM smoke boots a jailed microVM **through the installed Node** (no sudo, no spawned `serve`). Node must already be up (`./install.sh`). `make test` stays VM-free.
+Live KVM smoke boots a jailed microVM **through a Node service** (no spawned `serve`). Operator smoke uses the installed Node (`./install.sh`). Checkout smoke uses the live-test Node (`make dev-live`). `make test` stays VM-free.
 
 ```bash
 make smoke
 # same as: CORVUS_NODE_SMOKE=1 pytest tests/test_kvm_smoke.py -q
+make smoke-dev
+make smoke-here
 ```
 
 Skip if the Node service is down, or if a guest VM is already running (`corvus vm stop` first). Isolation assets are the service's (`$HOME/Corvus-Node/env`), not the test process.
@@ -142,7 +145,7 @@ corvus run --once --workspace /path/to/tree --tools file_list "list the workspac
 corvus run --once --workspace /path/to/tree --tools file_write "edit notes.txt to 'done'"
 ```
 
-`run --once "hello"` is one chat turn then exit. If the Node service is up it uses that VM path; if you are root and the service is down (legacy smoke) it still runs in-process. `corvus start` brings Node up and asks before starting the guest (Enter skips the VM; `--yes` starts it). `vm start` boots a guest on the idle Node service with no extra prompt. `corvus vm stop` shuts down the guest only (`session_end`, then reap jailer; confirmation; Node stays idle). `corvus stop` does that, then stops the Node systemd unit (confirmation; sudo for `systemctl stop`). `vm status` is the guest only. `status` leads with Node and VM, then this preview, version, and isolation (`--brief` is Node and VM only). `chat` is a live session: sticky header (model, context placeholder, `/exit`), conversation until `/exit`. `corvus gui` is the splash (this preview). `--tools` is an operator allow rule, not a filter bypass. See [POLICY.md](../architecture/POLICY.md). GUI contract: [AVAILABLE.md](../gui/AVAILABLE.md).
+`run --once "hello"` is one chat turn then exit. It uses the Node service. If Node is down it fails closed. `corvus start` brings Node up and asks before starting the guest (Enter skips the VM; `--yes` starts it). `vm start` boots a guest on the idle Node service with no extra prompt. `corvus vm stop` shuts down the guest only (`session_end`, then reap jailer; confirmation; Node stays idle). `corvus stop` does that, then stops the Node systemd unit (confirmation; sudo for `systemctl stop`). `vm status` is the guest only. `status` leads with Node and VM, then this preview, version, and isolation (`--brief` is Node and VM only). `chat` is a live session: sticky header (model, context placeholder, `/exit`), conversation until `/exit`. `corvus gui` is the splash (this preview). `--tools` is an operator allow rule, not a filter bypass. See [POLICY.md](../architecture/POLICY.md). GUI contract: [AVAILABLE.md](../gui/AVAILABLE.md).
 
 `--yes` / `-y` skips the confirmation on `vm stop`, `stop`, and `update`, and on `start` it starts the VM without asking.
 

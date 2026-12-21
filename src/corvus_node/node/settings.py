@@ -31,6 +31,8 @@ class SettingsError(ValueError):
 class LaunchSettings:
     tools: frozenset[str] = frozenset()
     workspace: str | None = None
+    memory: bool = True
+    agent_notes: bool = True
 
 
 def config_dir() -> Path:
@@ -71,7 +73,16 @@ def load_launch() -> LaunchSettings:
         if not isinstance(workspace, str) or not workspace.strip():
             raise SettingsError(f"invalid launch file {path}: workspace must be a string")
         workspace = str(resolve_host_workspace(workspace.strip()))
-    return LaunchSettings(tools=tools, workspace=workspace)
+    memory = data.get("memory", True)
+    agent_notes = data.get("agent_notes", True)
+    if not isinstance(memory, bool) or not isinstance(agent_notes, bool):
+        raise SettingsError(f"invalid launch file {path}: memory flags must be true or false")
+    return LaunchSettings(
+        tools=tools,
+        workspace=workspace,
+        memory=memory,
+        agent_notes=agent_notes,
+    )
 
 
 def save_launch(settings: LaunchSettings) -> Path:
@@ -80,6 +91,8 @@ def save_launch(settings: LaunchSettings) -> Path:
     body = {
         "tools": sorted(settings.tools),
         "workspace": settings.workspace,
+        "memory": settings.memory,
+        "agent_notes": settings.agent_notes,
     }
     path.write_text(json.dumps(body, indent=2) + "\n", encoding="utf-8")
     os.chmod(path, 0o600)
@@ -102,7 +115,12 @@ def merge_launch(
         out_ws = None
     else:
         out_ws = str(resolve_host_workspace(workspace[0]))
-    return LaunchSettings(tools=out_tools, workspace=out_ws)
+    return LaunchSettings(
+        tools=out_tools,
+        workspace=out_ws,
+        memory=stored.memory,
+        agent_notes=stored.agent_notes,
+    )
 
 
 def resolve_workspace_setting(value: str) -> str:
@@ -118,4 +136,6 @@ def format_settings(settings: LaunchSettings, *, default_workspace: str) -> str:
         workspace = f"{settings.workspace} (allowed)"
     else:
         workspace = f"{default_workspace} (disabled)"
-    return f"tools: {tools}\nworkspace: {workspace}\n"
+    memory = "on" if settings.memory else "off"
+    notes = "on" if settings.agent_notes else "off"
+    return f"tools: {tools}\nworkspace: {workspace}\nmemory: {memory}\nagent notes: {notes}\n"

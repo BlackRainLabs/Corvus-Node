@@ -43,6 +43,7 @@ CGROUP_PIDS_MAX = 128
 # Linux sockaddr_un.sun_path is 108 bytes including the trailing NUL.
 UNIX_PATH_MAX = 107
 ROOT_INSTANCE_DIR = Path("/var/lib/corvus-node")
+DEV_INSTANCE_DIR = Path("/var/lib/corvus-node-dev")
 JAILED_UDS = Path("/v.sock")
 # Jailer --new-pid-ns clone()s Firecracker then the parent exits 0.
 FC_PID_WAIT_SEC = 15.0
@@ -211,6 +212,13 @@ def resolve_vsock_port() -> int:
     return DEFAULT_VSOCK_PORT
 
 
+def resolve_guest_cid() -> int:
+    raw = os.environ.get("CORVUS_NODE_GUEST_CID", "").strip()
+    if raw:
+        return int(raw)
+    return DEFAULT_GUEST_CID
+
+
 def mount_forbids_device_nodes(path: Path) -> bool:
     """True when the mount has nodev (jailer mknod of /dev/kvm would be unusable)."""
     try:
@@ -230,6 +238,9 @@ def require_dev_nodes(path: Path) -> None:
 
 def instance_base_dir() -> Path:
     """Jail chroot-base on a non-nodev filesystem. /run and /tmp are typically nodev."""
+    override = os.environ.get("CORVUS_NODE_JAIL_DIR", "").strip()
+    if override:
+        return Path(override)
     if os.geteuid() == 0:
         return ROOT_INSTANCE_DIR
     runtime = os.environ.get("XDG_RUNTIME_DIR", "").strip()
@@ -398,6 +409,7 @@ def ensure_runtime(
         kernel=kernel_path,
         rootfs=rootfs_path,
         vsock_port=resolve_vsock_port(),
+        guest_cid=resolve_guest_cid(),
     )
 
 

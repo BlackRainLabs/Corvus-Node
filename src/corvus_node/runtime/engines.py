@@ -105,13 +105,44 @@ class Engine4:
     def __init__(self, wire: Wire) -> None:
         self._wire = wire
 
-    async def write(self, key: str, value: str, *, origin: UUID) -> None:
+    async def query(self, key: str, *, origin: UUID) -> dict[str, Any]:
+        req = Envelope(
+            origin_correlation_id=origin,
+            source_engine=EngineId.ENGINE4,
+            destination=Destination.NODE,
+            message_class=MessageClass.REQUEST,
+            type="memory:query",
+            payload={"key": key},
+        )
+        resp = await self._wire.request(req, claimed_engine=EngineId.ENGINE4)
+        if resp.type != "memory:query_ok":
+            return {"error": resp.payload.get("reason", "denied")}
+        return {"key": key, "value": resp.payload.get("value")}
+
+    async def write(self, key: str, value: str, *, origin: UUID) -> dict[str, Any]:
         req = Envelope(
             origin_correlation_id=origin,
             source_engine=EngineId.ENGINE4,
             destination=Destination.NODE,
             message_class=MessageClass.REQUEST,
             type="memory:write",
-            payload={"key": key, "value": value},
+            payload={"op": "write", "key": key, "value": value},
         )
-        await self._wire.request(req, claimed_engine=EngineId.ENGINE4)
+        resp = await self._wire.request(req, claimed_engine=EngineId.ENGINE4)
+        if resp.type != "memory:write_ok":
+            return {"error": resp.payload.get("reason", "denied")}
+        return {"ok": True, "key": key}
+
+    async def forget(self, key: str, *, origin: UUID) -> dict[str, Any]:
+        req = Envelope(
+            origin_correlation_id=origin,
+            source_engine=EngineId.ENGINE4,
+            destination=Destination.NODE,
+            message_class=MessageClass.REQUEST,
+            type="memory:write",
+            payload={"op": "forget", "key": key},
+        )
+        resp = await self._wire.request(req, claimed_engine=EngineId.ENGINE4)
+        if resp.type != "memory:write_ok":
+            return {"error": resp.payload.get("reason", "denied")}
+        return {"ok": True, "key": key, "forgotten": True}

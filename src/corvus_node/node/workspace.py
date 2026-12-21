@@ -14,6 +14,8 @@ from corvus_node.tools.files import READ_MAX, WRITE_MAX
 from corvus_node.tools.paths import workspace_list_relpath, workspace_relpath
 
 LIST_MAX = 256
+SEARCH_MAX = 32
+SEARCH_FILE_MAX = 65_536
 
 
 class WorkspaceError(ValueError):
@@ -154,6 +156,95 @@ def host_file_list(root: Path, raw_path: str) -> dict[str, Any]:
             kind = "other"
         entries.append({"name": child.name, "kind": kind})
     result: dict[str, Any] = {"path": display, "entries": entries}
+    if truncated:
+        result["truncated"] = True
+    return result
+
+
+def _dir_target(root: Path, raw_path: str) -> tuple[Path | None, str]:
+    rel = workspace_list_relpath(raw_path)
+    if rel is None:
+        return None, raw_path
+    if rel == "":
+        return root, "/workspace"
+    target = _target(root, raw_path)
+    return target, raw_path
+
+
+def host_file_mkdir(root: Path, raw_path: str) -> dict[str, Any]:
+    target = _target(root, raw_path)
+    if target is None:
+        return {"error": "path_escape", "path": raw_path}
+    try:
+        if target.is_symlink():
+            return {"error": "path_escape", "path": raw_path}
+        target.mkdir(parents=True, exist_ok=True)
+        if target.is_symlink() or not target.is_dir():
+            return {"error": "not a directory", "path": raw_path}
+        owner = root.stat()
+        try:
+            os.chown(target, owner.st_uid, owner.st_gid)
+        except OSError:
+            pass
+    except OSError as exc:
+        return {"error": str(exc), "path": raw_path}
+    return {"path": raw_path, "ok": True}
+
+
+def host_file_delete(root: Path, raw_path: str) -> dict[str, Any]:
+    target = _target(root, raw_path)
+    if target is None:
+        return {"error": "path_escape", "path": raw_path}
+    if target.is_symlink():
+        return {"error": "path_escape", "path": raw_path}
+    if not target.exists():
+        return {"error": "not found", "path": raw_path}
+    if not target.is_file():
+        return {"error": "not a file", "path": raw_path}
+    try:
+        target.unlink()
+    except OSError as exc:
+        return {"error": str(exc), "path": raw_path}
+    return {"path": raw_path, "ok": True}
+
+
+def host_file_search(root: Path, raw_path: str, query: str) -> dict[str, Any]:
+    """Search file text under one workspace directory. Symlinks are not followed."""
+    needle = query.strip()
+    if not needle:
+        return {"error": "empty query", "path": raw_path}
+    target, display = _dir_target(root, raw_path or "/workspace")
+    if target is None:
+        return {"error": "path_escape", "path": raw_path}
+    if target.is_symlink():
+        return {"error": "path_escape", "path": raw_path}
+    if not target.exists() or not target.is_dir():
+        return {"error": "not a directory", "path": raw_path}
+    hits: list[dict[str, Any]] = []
+    truncated = False
+    for dirpath, dirnames, filenames in os.walk(target, followlinks=False):
+        current = Path(dirpath)
+        dirnames[:] = [name for name in dirnames if not (current / name).is_symlink()]
+        for name in sorted(filenames):
+            path = current / name
+            if path.is_symlink() or not path.is_file():
+                continue
+            try:
+                if path.stat().st_size > SEARCH_FILE_MAX:
+                    continue
+                text = path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            if needle.lower() not in text.lower():
+                continue
+            rel = path.relative_to(root).as_posix()
+            hits.append({"path": f"/workspace/{rel}", "name": name})
+            if len(hits) >= SEARCH_MAX:
+                truncated = True
+                break
+        if truncated:
+            break
+    result: dict[str, Any] = {"path": display, "query": needle, "hits": hits}
     if truncated:
         result["truncated"] = True
     return result

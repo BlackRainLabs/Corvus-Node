@@ -18,8 +18,11 @@ from corvus_node.llm.stub import StubLlm
 from corvus_node.memory.service import MemoryService
 from corvus_node.node.workspace import (
     WorkspaceError,
+    host_file_delete,
     host_file_list,
+    host_file_mkdir,
     host_file_read,
+    host_file_search,
     host_file_write,
     resolve_host_workspace,
 )
@@ -41,6 +44,8 @@ class LaunchConfig:
     agent_id: str = "agent-0"
     allowed_tools: frozenset[str] = field(default_factory=frozenset)
     workspace_paths: tuple[str, ...] = ()
+    memory: bool = True
+    agent_notes: bool = True
     user_text: str = ""
     once: bool = True
     prompts: asyncio.Queue[str | None] | None = None
@@ -68,6 +73,8 @@ class NodeSession:
             allowed_tools=config.allowed_tools,
             workspace_paths=config.workspace_paths,
             principal=config.principal,
+            memory=config.memory,
+            agent_notes=config.agent_notes,
         )
         self.audit = audit or AuditStore()
         self.llm = llm or StubLlm()
@@ -128,6 +135,52 @@ class NodeSession:
         else:
             self._deny_streak = 0
 
+    def _memory_reply(self, msg: Envelope) -> Envelope:
+        from corvus_node.memory.service import MemoryError
+
+        provenance = {
+            "principal": self.config.principal.id,
+            "writer": "agent",
+            "vm_instance_id": self.config.vm_instance_id,
+            "origin_correlation_id": str(msg.origin_correlation_id or msg.correlation_id),
+        }
+        try:
+            if msg.type == "memory:write":
+                op = str(msg.payload.get("op") or "write")
+                key = str(msg.payload.get("key", ""))
+                if op == "forget":
+                    record = self.memory.forget(key, kind="agent")
+                    return self._reply(
+                        msg,
+                        type_="memory:write_ok",
+                        payload={"ok": True, "id": record["id"]},
+                    )
+                record = self.memory.write(
+                    key,
+                    str(msg.payload.get("value", "")),
+                    kind="agent",
+                    note_type=str(msg.payload.get("type") or "project"),
+                    provenance=provenance,
+                )
+                return self._reply(
+                    msg,
+                    type_="memory:write_ok",
+                    payload={"ok": True, "id": record["id"]},
+                )
+            key = str(msg.payload.get("key", ""))
+            query = str(msg.payload.get("query", "") or key)
+            if key:
+                value = self.memory.query(key)
+                return self._reply(msg, type_="memory:query_ok", payload={"value": value})
+            hits = self.memory.search(query)
+            return self._reply(msg, type_="memory:query_ok", payload={"value": hits})
+        except MemoryError as exc:
+            return self._reply(
+                msg,
+                type_="error",
+                payload={"code": "MEMORY_DENIED", "reason": str(exc)},
+            )
+
     def _workspace_tool(self, name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         if not self.config.workspace_paths:
             return {"error": "no workspace"}
@@ -140,6 +193,12 @@ class NodeSession:
             return host_file_read(root, path)
         if name == "file_list":
             return host_file_list(root, path)
+        if name == "file_search":
+            return host_file_search(root, path, str(arguments.get("query", "")))
+        if name == "file_mkdir":
+            return host_file_mkdir(root, path)
+        if name == "file_delete":
+            return host_file_delete(root, path)
         return host_file_write(root, path, str(arguments.get("content", "")))
 
     async def _send_session_init(self, writer: asyncio.StreamWriter) -> None:
@@ -212,6 +271,8 @@ class NodeSession:
     async def _send_user_query(self, writer: asyncio.StreamWriter, text: str) -> None:
         self._turns += 1
         self._arm_guest_wait()
+        if self.config.memory:
+            self.memory.append_transcript("user", text)
         await self._write(writer, self._user_query_envelope(text))
 
     async def _send_session_end(self, writer: asyncio.StreamWriter) -> None:
@@ -324,6 +385,8 @@ class NodeSession:
                     payload={
                         "agent_id": self.config.agent_id,
                         "allowed_tools": visible,
+                        "memory": self.config.memory,
+                        "agent_notes": self.config.agent_notes,
                     },
                 )
             elif msg.type == "llm_request":
@@ -350,22 +413,47 @@ class NodeSession:
                         schema = [
                             entry for entry in schema if str(entry.get("name", "")) in visible
                         ]
+                    messages = list(msg.payload.get("messages") or [])
+                    note_ids: list[str] = []
+                    if self.config.memory and self.config.principal.is_operator():
+                        block, note_ids = self.memory.core_block(
+                            agent_notes=self.config.agent_notes
+                        )
+                        if block:
+                            messages = [{"role": "system", "content": block}, *messages]
+                    self.audit.log_hop(
+                        message_type="memory_inject",
+                        source_engine=str(EngineId.NODE),
+                        correlation_id=msg.correlation_id,
+                        origin_correlation_id=msg.origin_correlation_id,
+                        details={"note_ids": note_ids},
+                    )
                     completion = self.llm.complete(
-                        list(msg.payload.get("messages") or []),
+                        messages,
                         tools_schema=schema,
+                        memory=self.config.memory and self.config.principal.is_operator(),
+                        agent_notes=self.config.agent_notes,
                     )
                     calls = [
                         call
                         for call in completion.tool_calls
                         if str(call.get("name", "")) in visible
                     ]
+                    memory_calls = []
+                    if self.config.memory and self.config.principal.is_operator():
+                        for call in completion.memory_calls:
+                            op = str(call.get("op", ""))
+                            writable = self.config.agent_notes and op in {"write", "forget"}
+                            if op == "query" or writable:
+                                memory_calls.append(call)
                     reply = self._reply(
                         msg,
                         type_="llm_response",
                         payload={
                             "content": completion.content,
                             "tool_calls": calls,
-                            "finish_reason": "tool_calls" if calls else "stop",
+                            "memory_calls": memory_calls,
+                            "finish_reason": "tool_calls" if calls or memory_calls else "stop",
                         },
                     )
             elif msg.type == "tool_call":
@@ -469,9 +557,19 @@ class NodeSession:
                     reply = self._reply(msg, type_="tool_result_ack", payload={"ok": True})
             elif msg.type == "agent_response":
                 self.final_response = str(msg.payload.get("text", ""))
+                if self.config.memory:
+                    self.memory.append_transcript("agent", self.final_response)
                 reply = self._reply(msg, type_="agent_response_ack", payload={"ok": True})
             elif msg.type.startswith("memory:"):
                 decision = self.policy.evaluate(msg)
+                self.audit.log_hop(
+                    message_type="policy",
+                    source_engine=str(msg.source_engine),
+                    correlation_id=msg.correlation_id,
+                    origin_correlation_id=msg.origin_correlation_id,
+                    decision=decision.decision,
+                    details={"rule_id": decision.rule_id, "op": msg.type},
+                )
                 self._note_decision(decision.decision)
                 if decision.decision != "allow":
                     reply = self._reply(
@@ -479,15 +577,8 @@ class NodeSession:
                         type_="error",
                         payload={"code": "RBAC_DENIED", "reason": decision.reason},
                     )
-                elif msg.type == "memory:write":
-                    self.memory.write(
-                        str(msg.payload.get("key", "")),
-                        str(msg.payload.get("value", "")),
-                    )
-                    reply = self._reply(msg, type_="memory:write_ok", payload={"ok": True})
                 else:
-                    value = self.memory.query(str(msg.payload.get("key", "")))
-                    reply = self._reply(msg, type_="memory:query_ok", payload={"value": value})
+                    reply = self._memory_reply(msg)
             else:
                 reply = self._reply(
                     msg,

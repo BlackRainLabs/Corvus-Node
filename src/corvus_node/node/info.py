@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from corvus_node import __version__
 
-THIS_BUILD = "chat, start/stop, echo, file read/write/list, default workspace, splash GUI"
-NOT_IN_THIS_BUILD = "live AI model, extra skills, saved memory, full operator window"
+THIS_BUILD = "chat, start/stop, echo, file tools, saved memory, default workspace, splash GUI"
+NOT_IN_THIS_BUILD = "live AI model, extra skills, full operator window"
 LLM_NAME = "stub"
 CLI_NAME = "corvus"
 
@@ -36,9 +36,11 @@ HELP_EPILOG = (
     "corvus settings set workspace default allows the default folder; "
     "settings set workspace /path allows another folder; "
     "settings unset workspace turns it off and leaves the files. "
-    "settings set tools echo,file_read,file_write,file_list remembers tools. "
-    "Allowing a folder does not turn tools on. A running session keeps the old rules "
-    "until vm stop then vm start. "
+    "settings set tools echo,file_read,file_write,file_list,"
+    "file_mkdir,file_delete,file_search remembers tools. "
+    "Allowing a folder does not turn tools on. Memory is on for the local operator. "
+    "corvus memory lists notes. corvus memory off turns memory off. "
+    "A running session keeps the old rules until vm stop then vm start. "
     "corvus update installs a newer GitHub release (CLI and GUI; "
     "stops Corvus-Node first if it is running; asks before replacing)."
 )

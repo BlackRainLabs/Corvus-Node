@@ -23,9 +23,15 @@ TOOL_TAGS: dict[str, str] = {
     "echo": "low",
     "file_read": "low",
     "file_list": "low",
+    "file_search": "low",
     "file_write": "write",
+    "file_mkdir": "write",
+    "file_delete": "write",
 }
-FILE_TOOLS = frozenset({"file_read", "file_write", "file_list"})
+FILE_TOOLS = frozenset(
+    {"file_read", "file_write", "file_list", "file_search", "file_mkdir", "file_delete"}
+)
+DIR_TOOLS = frozenset({"file_list", "file_search"})
 RISKY_TAGS = frozenset({"write", "exec", "net"})
 Decision = Literal["allow", "deny", "elevate", "flag"]
 
@@ -57,8 +63,10 @@ def rules_from_launch(
     *,
     allowed_tools: frozenset[str],
     principal: Principal,
+    memory: bool = True,
+    agent_notes: bool = True,
 ) -> tuple[PolicyRule, ...]:
-    """Chat path is implicit. --tools adds operator allow rules only."""
+    """Chat path is implicit. Local operator memory is on unless turned off."""
     rules: list[PolicyRule] = [
         PolicyRule("handshake", "allow", message_type="handshake"),
         PolicyRule("llm-engine", "allow", engine=EngineId.ENGINE3, message_type="llm_request"),
@@ -66,6 +74,26 @@ def rules_from_launch(
         PolicyRule("channel-response", "allow", message_type="agent_response"),
         PolicyRule("tool-result", "allow", engine=EngineId.ENGINE1, message_type="tool_result"),
     ]
+    if memory and principal.is_operator():
+        rules.append(
+            PolicyRule(
+                "memory-query",
+                "allow",
+                engine=EngineId.ENGINE4,
+                message_type="memory:query",
+                principal_id=principal.id,
+            )
+        )
+        if agent_notes:
+            rules.append(
+                PolicyRule(
+                    "memory-write",
+                    "allow",
+                    engine=EngineId.ENGINE4,
+                    message_type="memory:write",
+                    principal_id=principal.id,
+                )
+            )
     for name in sorted(allowed_tools):
         tag = tool_tag(name)
         if principal.is_operator():
@@ -104,17 +132,23 @@ class PolicyEngine:
         workspace_paths: tuple[str, ...] = (),
         principal: Principal | None = None,
         rules: tuple[PolicyRule, ...] | None = None,
+        memory: bool = True,
+        agent_notes: bool = True,
     ) -> None:
         self.agent_id = agent_id
         self.allowed_tools = allowed_tools
         self.workspace_paths = workspace_paths
         self.principal = principal or operator_principal()
+        self.memory = memory
+        self.agent_notes = agent_notes
         self.rules = (
             rules
             if rules is not None
             else rules_from_launch(
                 allowed_tools=allowed_tools,
                 principal=self.principal,
+                memory=memory,
+                agent_notes=agent_notes,
             )
         )
 
@@ -169,7 +203,7 @@ class PolicyEngine:
                     path = str(arguments.get("path", ""))
                     under = (
                         workspace_list_relpath(path)
-                        if name == "file_list"
+                        if name in DIR_TOOLS
                         else workspace_relpath(path)
                     )
                     if under is None:

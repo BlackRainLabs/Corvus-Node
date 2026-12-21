@@ -43,6 +43,20 @@ def test_privileged_install_puts_corvus_on_usr_local_bin() -> None:
     assert mode & stat.S_IXUSR
 
 
+def test_dev_live_install_stays_off_the_operator_unit() -> None:
+    text = (ROOT / "packaging" / "install.sh").read_text()
+    helper = (ROOT / "packaging" / "dev-live.sh").read_text()
+    assert "CORVUS_NODE_DEV" in text
+    assert "corvus-node-dev.service" in text
+    assert "Corvus-Node-dev" in text
+    assert "/var/lib/corvus-node-dev" in text
+    assert "CORVUS_NODE_VSOCK_PORT=${CORVUS_NODE_VSOCK_PORT:-4040}" in text
+    assert "CORVUS_NODE_GUEST_CID=${CORVUS_NODE_GUEST_CID:-4}" in text
+    assert "the password is not stored" in helper
+    assert (ROOT / "packaging" / "dev-smoke.sh").is_file()
+    assert (ROOT / "packaging" / "smoke-here.sh").is_file()
+
+
 def test_help_mentions_brand_and_password_story() -> None:
     result = _run(["bash", str(SCRIPT), "--help"])
     assert result.returncode == 0
